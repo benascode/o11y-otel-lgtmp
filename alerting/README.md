@@ -16,7 +16,7 @@ applied by `tenants:rollout`
 `kubernetes_config_map.alert_rules`) - a fixed set tied to this demo's
 4 Use Cases, not an onboarding-driven fan-out the way per-tenant
 datasources/dashboards are (these 4 files are hand-authored, not
-generated from a manifest by `scripts/provision.py`). Content and
+generated from a manifest by `go/internal/provision`). Content and
 deployment location are different axes, though: these rules are pinned
 to specific onboarded systems (1229/1286/4720), so *deploying*
 them travels with `tenants:rollout` rather than
@@ -195,7 +195,7 @@ name - Grafana auto-generates a uid non-deterministically otherwise,
 which this independently-authored YAML couldn't reliably reference.
 [`helm/values/grafana-values.yaml`](../helm/values/grafana-values.yaml)'s
 static `Mimir-anonymous` gets `uid: mimir-anonymous`; every per-tenant
-datasource `scripts/provision.py` generates gets
+datasource `go/internal/provision` generates gets
 `uid: <mimir|loki|tempo>-<tenant_id>` (e.g. `mimir-4711-prod`) - see
 that script's `_render_datasource_configmap()`.
 

@@ -9,7 +9,7 @@
     "system_id": {
       "type": "string",
       "pattern": "^[1-9][0-9]{3}$",
-      "description": "Unique 4-digit ID (1000-9999) assigned by the architecture inventory tool. Not generated here - looked up/copied from that system of record. Must be numeric: it derives the tenant's mTLS receiver port (scripts/provision.py, tenant_grpc_port())."
+      "description": "Unique 4-digit ID (1000-9999) assigned by the architecture inventory tool. Not generated here - looked up/copied from that system of record. Must be numeric: it derives the tenant's mTLS receiver port (go/internal/provision, tenant_grpc_port())."
     },
     "type": {
       "type": "string",
@@ -69,7 +69,7 @@
           "not": { "enum": ["calico-system", "cert-manager", "default", "ingress-traefik", "kube-node-lease", "kube-public", "kube-system", "linkerd", "linkerd-viz", "observability", "openclaw", "opentelemetry-operator-system", "tigera-operator"] }
         }
       },
-      "description": "Optional, per environment: the AKS namespaces whose workloads send this system's telemetry. The OTel Gateway derives the tenant from the sending pod's namespace for these and ignores any client-set tenant_id. A namespace belongs to at most one tenant; the cluster's platform namespaces (scripts/provision.py AGENT_PLATFORM_NAMESPACES, e.g. 'observability', 'kube-system') are reserved. Container logs from a namespace no manifest claims are dropped. Kept outside 'environments' because a self-service update replaces that list."
+      "description": "Optional, per environment: the AKS namespaces whose workloads send this system's telemetry. The OTel Gateway derives the tenant from the sending pod's namespace for these and ignores any client-set tenant_id. A namespace belongs to at most one tenant; the cluster's platform namespaces (go/internal/provision AGENT_PLATFORM_NAMESPACES, e.g. 'observability', 'kube-system') are reserved. Container logs from a namespace no manifest claims are dropped. Kept outside 'environments' because a self-service update replaces that list."
     },
     "redaction": {
       "type": "object",
@@ -89,7 +89,7 @@
           }
         }
       },
-      "description": "Optional (G02/FR-05): system-specific masking rules, on top of the platform-wide catalog (scripts/provision.py REDACTION_BASE: e-mail, IBAN, AHV number, credit card, bearer token, credentials in URLs, password/token assignments). The OTel Gateway replaces every match of regex (RE2 syntax) in this system's log bodies, log and span attributes with <redacted:NAME>, before storage."
+      "description": "Optional (G02/FR-05): system-specific masking rules, on top of the platform-wide catalog (go/internal/provision REDACTION_BASE: e-mail, IBAN, AHV number, credit card, bearer token, credentials in URLs, password/token assignments). The OTel Gateway replaces every match of regex (RE2 syntax) in this system's log bodies, log and span attributes with <redacted:NAME>, before storage."
     },
     "dashboard_template": {
       "type": "string",

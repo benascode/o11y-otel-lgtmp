@@ -10,7 +10,7 @@ permanent tombstone for every tenant that's ever been offboarded since -
 Grafana's file-based datasource provisioning is add/update-only, so a
 tombstone (`deleteDatasources`) is the only way to actually remove one,
 and it has to stay in place forever once written (see
-`scripts/provision.py`'s `_render_tombstone_configmap()` for why).
+`go/internal/provision`'s `_render_tombstone_configmap()` for why).
 
 ## Filenames: `<system_id>-<slug-of-name>-<env>.yaml`
 
@@ -19,7 +19,7 @@ Matches the `<id>-<name>` convention
 and [`dashboards/`](../dashboards/)'s own generated `<env>/` output
 both use - e.g. `4721-kundenverwaltung-prod.yaml`. The slug is
 cosmetic only: nothing re-derives a tenant ID by parsing the filename,
-`scripts/provision.py` matches each existing file back to its tenant
+`go/internal/provision` matches each existing file back to its tenant
 by reading its own `metadata.name`
 (`grafana-datasource-<system_id>-<env>`) instead - safe because a
 system's `name` is immutable once onboarded (see the self-service

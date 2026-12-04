@@ -87,7 +87,7 @@ processors:
         action: upsert
       # service.namespace/service.name, same as the Linux basis: without
       # them Mimir creates no target_info for this tenant, and the G08
-      # status rule (system:telemetry:present, scripts/generate-rules.py)
+      # status rule (system:telemetry:present, go/internal/rules)
       # reported 1229 as "unknown" forever. No service.instance.id on
       # purpose - Mimir would turn it into an `instance` label and
       # overwrite the perf counters' own instance (CPU "0", "1", ...)
@@ -150,7 +150,7 @@ exporters:
     # after an AKS node reimage) within ~40 s and reconnect, instead of
     # retrying into it with DeadlineExceeded until a restart. The
     # Gateway's tenant receiver permits pings every >= 10 s (see
-    # scripts/provision.py).
+    # go/internal/provision).
     keepalive:
       time: 30s
       timeout: 10s

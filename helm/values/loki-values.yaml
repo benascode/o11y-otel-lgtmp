@@ -69,7 +69,7 @@ loki:
   # Budget enforcement for the onboarding process (see
   # observability-otel-demo-onboarding repo's "Multi-Tenancy" section) -
   # per-tenant limits computed from that tenant's manifest via
-  # scripts/calculate-ingestion-budget.py, overriding the generous
+  # go/internal/budget, overriding the generous
   # limits_config demo defaults above per tenant. Empty here on purpose
   # (IaC Roadmap milestone, done: 4087 used to get a static entry baked
   # in at this deploy:observability-stack scope, existing before any

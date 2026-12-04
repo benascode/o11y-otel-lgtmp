@@ -1,7 +1,7 @@
 {
   "title": "Operator: Storage Showback",
   "uid": "operator-storage-showback",
-  "description": "G06 (FR-09): object storage actually occupied per tenant and signal, measured hourly by the storage-usage CronJob (scripts/storage-usage.py) from the blob listing, against each tenant's showback storage budget (manifest size: S=5, M=50, L=125 GiB; scripts/provision.py SIZE_STORAGE_GB). Showback only - nothing is enforced on this value. The monthly cost is an estimate: stored GiB x the price variable (CHF per GiB-month, default roughly Azure Blob Hot LRS; data older than 7 days is in the cheaper Cool tier, G10).",
+  "description": "G06 (FR-09): object storage actually occupied per tenant and signal, measured hourly by the storage-usage CronJob (go/internal/storageusage) from the blob listing, against each tenant's showback storage budget (manifest size: S=5, M=50, L=125 GiB; go/internal/provision SIZE_STORAGE_GB). Showback only - nothing is enforced on this value. The monthly cost is an estimate: stored GiB x the price variable (CHF per GiB-month, default roughly Azure Blob Hot LRS; data older than 7 days is in the cheaper Cool tier, G10).",
   "annotations": {
     "list": [
       {

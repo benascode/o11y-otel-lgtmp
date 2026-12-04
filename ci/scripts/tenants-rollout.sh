@@ -59,4 +59,4 @@ kubectl -n observability port-forward svc/mimir-ruler 18080:8080 >/dev/null 2>&1
 pf=$!
 trap 'kill ${pf} 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do curl -sf http://localhost:18080/ready >/dev/null && break; sleep 2; done
-python3 scripts/sync-mimir-rules.py --url http://localhost:18080
+o11yctl rules sync --url http://localhost:18080

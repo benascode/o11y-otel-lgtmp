@@ -124,7 +124,7 @@ case "${system}:${action}" in
       resources=""
     fi
     instrument=false
-    printf '%s\n' "${resources}" | grep -q '^kubernetes_manifest\.postgres_otel_collector' && instrument=true
+    grep -q '^kubernetes_manifest\.postgres_otel_collector' <<<"${resources}" && instrument=true
     echo "instrument=${instrument} (kept from current state)"
     tf_env fleet-4139-postgresql apply -var "instrument=${instrument}"
     ;;

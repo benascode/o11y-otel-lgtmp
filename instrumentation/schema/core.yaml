@@ -91,7 +91,7 @@ resource_attributes:
       Sourced from the manifest's environments[].size field - new as
       a resource attribute, the manifest field itself already existed
       and already drives the actual ingestion budget via
-      scripts/calculate-ingestion-budget.py.
+      go/internal/budget.
 
 # ---------------------------------------------------------------------------
 # 2. Baggage Schema
@@ -119,7 +119,7 @@ resource_attributes:
 #   chain anywhere in this fleet (every other app talks to its own
 #   backend, or nothing, and never calls another app). This repo
 #   doesn't own that chart's application source, so nothing can be
-#   added to its own code - see scripts/trigger-uc3-transaction.py,
+#   added to its own code - see o11yctl demo uc3-request,
 #   which sends a correctly-formatted baggage header on an initial
 #   request instead. **Verified live, negative result**: the baggage
 #   entry reaches the shop's services (W3C propagation itself works),

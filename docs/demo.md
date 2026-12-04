@@ -154,7 +154,7 @@ below - UC1 is 1286 (the platform) only now, no app to open.
    system's own dashboard.
 2. Run **`demo:uc4-break`** - floods Mitarbeiterverzeichnis's
    (`4711-prod`) Loki ingestion for ~2.5 minutes
-   (`scripts/demo-uc4-flood.py`), enough to push its Loki daily usage
+   (`o11yctl demo uc4-flood`), enough to push its Loki daily usage
    past its own actual 1 GiB/day (S-tier) Loki budget - each signal has
    its own independent daily budget now (NFR-05), so this flood only
    throttles 4711-prod's Loki traffic, not its Mimir/Tempo/Pyroscope

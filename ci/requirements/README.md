@@ -6,12 +6,12 @@ the `.in` next to it and pins every package, transitive ones included.
 
 | Set | Used by |
 |---|---|
-| `python-lint` | `validate:python` |
+| `python-lint` | `validate:python` (ruff, for the demo workload `instrumentation/platforms/object-storage/workload.py`) |
 | `ansible-lint` | `validate:ansible` |
-| `onboarding` | `validate:manifests`, `tenants:create-mr`, `tenants:update-mr`, `tenants:offboarding-mr`, `tenants:apply` |
 | `audit` | `validate:python-deps` |
 
-`validate:python-deps` runs `pip-audit` over all four `.txt` files.
+`validate:python-deps` runs `pip-audit` over all `.txt` files. The
+platform tooling itself is Go (`go/`, o11yctl) and needs none of these.
 
 ## Changing or updating a set
 

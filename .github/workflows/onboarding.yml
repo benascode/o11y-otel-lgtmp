@@ -35,7 +35,6 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-    container: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     steps:
       # author_association COLLABORATOR also covers read/triage access:
       # require write access before acting on the issue.
@@ -54,6 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/o11yctl
       # Pull requests opened with the job's own GITHUB_TOKEN do not start
       # workflows (no CI on them). With a GitHub App configured
       # (SELF_SERVICE_APP_ID + SELF_SERVICE_APP_PRIVATE_KEY) its token is
@@ -73,13 +73,10 @@ jobs:
           CI_COMMIT_SHA: ${{ github.sha }}
           REQUEST: ${{ inputs.request }}
         run: |
-          python3 -m venv /tmp/venv && . /tmp/venv/bin/activate
-          pip install --quiet --upgrade pip
-          pip install --quiet -r ci/requirements/onboarding.txt
           if [ "${GITHUB_EVENT_NAME}" = issues ]; then
-            python3 scripts/self-service-request.py --event "${GITHUB_EVENT_PATH}"
+            o11yctl selfservice request --event "${GITHUB_EVENT_PATH}"
           else
-            python3 scripts/self-service-request.py --request "${REQUEST}"
+            o11yctl selfservice request --request "${REQUEST}"
           fi
       - name: Report back on the issue
         if: always() && github.event_name == 'issues'

@@ -1,5 +1,5 @@
 ---
-# promtool test rules (run by scripts/test-rules.py on a copy without
+# promtool test rules (run by go/internal/rules on a copy without
 # Mimir's source_tenants). G08: a business service shows the worst state
 # of its systems; a member without a status series makes it "unknown"
 # (2), even while the other members report "functional".

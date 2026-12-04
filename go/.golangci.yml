@@ -1,0 +1,35 @@
+---
+version: "2"
+linters:
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - nolintlint
+    - revive
+    - unconvert
+    - usestdlibvars
+  settings:
+    gosec:
+      excludes:
+        - G204  # runs pinned tools (docker, sloth, promtool) with arguments built here
+        - G702  # same: the tool paths come from flags/PATH of the operator
+        - G301  # generated folders and container exchange folders must be readable
+        - G302  # same for files
+        - G122  # walks the own repository checkout, not untrusted trees
+        - G304  # reads repository files and mounted config files by path
+        - G306  # generated repository files are world-readable like the rest of the checkout
+        - G703  # writes generated files back into the repository
+        - G115  # conversions of lengths and bounded values (varints, byte escapes)
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # The YAML node builders (Map, KV, Seq, ...) read best unqualified.
+      - text: "dot imports|should not use dot imports"
+        linters: [revive, staticcheck]
+formatters:
+  enable:
+    - gofmt
+    - goimports

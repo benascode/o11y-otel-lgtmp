@@ -1,0 +1,13 @@
+---
+overrides:
+  "4711-prod":
+    ingestion_rate: 50000
+    ingestion_burst_size: 100000
+    max_global_series_per_user: 150000
+
+  4711-at:
+    ingestion_rate: 50000
+    ingestion_burst_size: 100000
+  "1286-prod":
+    ingestion_rate: 50000
+    ingestion_burst_size: 100000

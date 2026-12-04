@@ -79,38 +79,62 @@ jobs:
           chmod o-w ansible
           cd ansible && ansible-lint
 
+  go:
+    name: Go (o11yctl)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: go mod tidy
+        run: go -C go mod tidy -diff
+      - name: go vet + test
+        run: |
+          go -C go vet ./...
+          go -C go test -race ./...
+      - name: golangci-lint
+        run: >-
+          docker run --rm -v "${PWD}:/repo" -w /repo/go
+          golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
+          golangci-lint run ./...
+      - name: Image build (CronJob image, not pushed)
+        run: docker build -q go
+
   manifests:
     name: Manifests + generated files
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    container: *python
     steps:
       - *checkout
+      - uses: ./.github/actions/o11yctl
       - run: |
-          python3 -m venv /tmp/venv && . /tmp/venv/bin/activate
-          pip install --quiet --upgrade pip
-          pip install --quiet -r ci/requirements/onboarding.txt
-          python3 scripts/validate-manifests.py
-          python3 scripts/provisioning_sync.py --check
+          o11yctl manifests validate
+          o11yctl provision --check
 
   rules:
     name: Alert/SLO rules
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: read
-    # sloth + promtool live in the CI image (ci/images/Dockerfile).
-    container:
-      image: ${{ vars.CI_IMAGE_PREFIX || format('ghcr.io/{0}/ci-tools', github.repository) }}/terraform:v1
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - *checkout
+      - uses: ./.github/actions/o11yctl
+      # Sloth and promtool run from their pinned images (docker).
       - run: |
-          python3 scripts/generate-rules.py --check
-          python3 scripts/test-rules.py
+          o11yctl rules generate --check
+          o11yctl rules test
+
+  redaction:
+    name: Gateway masking rules (G02)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: ./.github/actions/o11yctl
+      # Runs the samples through the gateway's own collector image.
+      - run: o11yctl redaction test
 
   python-deps:
     name: Python dependencies (pip-audit)
@@ -152,7 +176,7 @@ jobs:
       - uses: docker://hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552
         with:
           entrypoint: hadolint
-          args: --failure-threshold error ci/images/Dockerfile
+          args: --failure-threshold error ci/images/Dockerfile go/Dockerfile
 
   kubernetes:
     name: Kubernetes manifests (kubeconform)

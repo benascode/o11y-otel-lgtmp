@@ -9,7 +9,7 @@ Terraform code, Ansible roles and scripts; the CI-specific logic lives in
 
 | Workflow | Trigger | Runner | Does |
 |---|---|---|---|
-| [CI](../.github/workflows/ci.yml) | pull request, push to `main` | GitHub-hosted | actionlint + zizmor, yamllint, shellcheck, ruff, ansible-lint, manifest schema + generated-file check, alert/SLO rule tests, pip-audit, `terraform fmt`/`validate`, hadolint, kubeconform, gitleaks, trivy config |
+| [CI](../.github/workflows/ci.yml) | pull request, push to `main` | GitHub-hosted | actionlint + zizmor, yamllint, shellcheck, Go (o11yctl: vet, tests, golangci-lint, image build), ruff (demo workload), ansible-lint, manifest schema + generated-file check, alert/SLO rule tests, gateway masking test, pip-audit, `terraform fmt`/`validate`, hadolint, kubeconform, gitleaks, trivy config |
 | [CI images](../.github/workflows/ci-images.yml) | change under `ci/images/`, manual | GitHub-hosted | builds the 4 CI tool images, pushes them to GHCR with SBOM + build provenance attestation, scans them |
 | [Infra plan](../.github/workflows/infra-plan.yml) | push to `main` touching AKS/network Terraform | GitHub-hosted | `terraform plan` of the infra environment |
 | [Deploy](../.github/workflows/deploy.yml) | manual | self-hosted | `everything` = rebuild from zero: infra → observability stack → tenants → fleets → instrumentations → aiops; every step can also run alone, optionally `plan_only` |
@@ -145,6 +145,7 @@ One-time, in this order.
    | optional: `OPENCLAW_MODEL`, `AGENT_NAME`, `ORGANISATION_NAME`, `OPERATOR_NAME` | OpenClaw overrides ([setup A7](setup.md#a7-claude-subscription-setup-token--openclaw-gateway-token)) |
    | optional: `ACME_EMAIL` | Let's Encrypt contact address |
    | optional, variable: `CI_IMAGE_PREFIX` | default `ghcr.io/<owner>/<repo>/ci-tools` - set it (lowercase) if the repository name has capitals |
+   | optional, variable: `O11YCTL_IMAGE` | image name of the CronJob image, default `ghcr.io/<owner>/<repo>/o11yctl` |
 
    Settings → Environments → **`demo`**: deployment branches "Selected
    branches" → `main` only. Environment **secrets** (always secrets; same
@@ -168,8 +169,10 @@ One-time, in this order.
 
 5. **CI images.** Run the *CI images* workflow once (it also runs on
    every change under `ci/images/`). Then Packages → each `ci-tools/*`
-   package → Package settings → change visibility to **public** (pull
-   requests from forks can then run the rule tests too).
+   package → Package settings → change visibility to **public**. The
+   first *Deploy* with the observability stack pushes the `o11yctl`
+   package (the in-cluster CronJobs' image, built from `go/`); set it
+   to **public** as well - the cluster pulls it without credentials.
 6. **Pages.** Settings → Pages → Source "GitHub Actions"; run the
    *Pages* workflow once. Create the label `self-service`.
 7. **Optional: GitHub App for self-service pull requests.** Pull

@@ -12,7 +12,7 @@ per system, using the native Grafana alerting file-provisioning schema
 
 Each rule's query stage needs a real `datasourceUid` -
 `mimir-<system_id>-<env>` (or `loki-`/`tempo-`) - see
-`scripts/provision.py`'s `_render_datasource_configmap()` for where
+`go/internal/provision`'s `_render_datasource_configmap()` for where
 that uid is set. Set `folder:` to the Demo Use Case title this
 platform belongs to (verbatim from `README.md`'s Demo Use Cases
 table), not the system's own name - alerts are grouped by

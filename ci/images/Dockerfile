@@ -66,11 +66,8 @@ RUN tdnf -y upgrade \
 
 FROM base AS terraform
 
-# python3-pyyaml: scripts/sync-mimir-rules.py (tenants:rollout) and
-# scripts/generate-rules.py / test-rules.py (validate:rules) - the
-# azure-cli image's system python has no YAML module.
 ARG TERRAFORM_VERSION=1.17.3
-RUN tdnf install -y unzip python3-pyyaml \
+RUN tdnf install -y unzip \
     && cd /tmp \
     && curl -fsSLO "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip" \
     && curl -fsSL "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_SHA256SUMS" \
@@ -82,8 +79,9 @@ RUN tdnf install -y unzip python3-pyyaml \
 
 # G03/G04: Sloth (OpenSLO -> Prometheus rules) and promtool (rule checks
 # and unit tests), copied from their pinned official images instead of
-# downloading release archives. Keep SLOTH_IMAGE/PROMTOOL_IMAGE in scripts/generate-rules.py
-# and scripts/test-rules.py in sync (used for local runs via docker).
+# downloading release archives (validate:rules, via o11yctl). Keep them
+# in sync with SlothImage/PromtoolImage in go/internal/rules (used when
+# sloth/promtool are not on the PATH, via docker).
 COPY --from=ghcr.io/slok/sloth:v0.16.0@sha256:f0f0075b0d45c1cf684e92947508cc1d5bf573925f785f803a439b2306c8b9a5 /usr/local/bin/sloth /usr/local/bin/sloth
 COPY --from=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 /bin/promtool /usr/local/bin/promtool
 

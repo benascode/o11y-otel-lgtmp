@@ -1,0 +1,66 @@
+[
+ {
+  "tenant": "4711-prod",
+  "rate": 0.001,
+  "out": "overrides:\n  \"4711-prod\":\n    ingestion_rate: 1\n    ingestion_burst_size: 1\n    max_global_series_per_user: 150000\n\n  4711-at:\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n  \"1286-prod\":\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n",
+  "found": true,
+  "missing": []
+ },
+ {
+  "tenant": "4711-at",
+  "rate": 50,
+  "out": "overrides:\n  \"4711-prod\":\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n    max_global_series_per_user: 150000\n\n  4711-at:\n    ingestion_rate: 50000\n    ingestion_burst_size: 50000\n  \"1286-prod\":\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n",
+  "found": true,
+  "missing": []
+ },
+ {
+  "tenant": "1286-prod",
+  "rate": 0.001,
+  "out": "overrides:\n  \"4711-prod\":\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n    max_global_series_per_user: 150000\n\n  4711-at:\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n  \"1286-prod\":\n    ingestion_rate: 1\n    ingestion_burst_size: 1\n",
+  "found": true,
+  "missing": []
+ },
+ {
+  "tenant": "9999-prod",
+  "rate": 1,
+  "out": "overrides:\n  \"4711-prod\":\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n    max_global_series_per_user: 150000\n\n  4711-at:\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n  \"1286-prod\":\n    ingestion_rate: 50000\n    ingestion_burst_size: 100000\n",
+  "found": false,
+  "missing": [
+   "ingestion_burst_size",
+   "ingestion_rate"
+  ]
+ },
+ {
+  "signal": "loki",
+  "fields": {
+   "ingestion_rate_mb": "0.001",
+   "ingestion_burst_size_mb": "0.001"
+  },
+  "restore": {
+   "ingestion_rate_mb": "50",
+   "ingestion_burst_size_mb": "100"
+  }
+ },
+ {
+  "signal": "tempo",
+  "fields": {
+   "rate_limit_bytes": "1048",
+   "burst_size_bytes": "1048"
+  },
+  "restore": {
+   "rate_limit_bytes": "52428800",
+   "burst_size_bytes": "104857600"
+  }
+ },
+ {
+  "signal": "pyroscope",
+  "fields": {
+   "ingestion_rate_mb": "0.001",
+   "ingestion_burst_size_mb": "0.001"
+  },
+  "restore": {
+   "ingestion_rate_mb": "50",
+   "ingestion_burst_size_mb": "100"
+  }
+ }
+]

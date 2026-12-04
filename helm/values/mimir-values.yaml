@@ -16,7 +16,7 @@ gateway:
 # Budget enforcement for the onboarding process (see
 # observability-otel-demo-onboarding repo's "Multi-Tenancy" section) -
 # per-tenant limits computed from that tenant's manifest via
-# scripts/calculate-ingestion-budget.py. Empty here on purpose (IaC
+# go/internal/budget. Empty here on purpose (IaC
 # Roadmap milestone, done: 4087 used to get a static entry baked in at
 # this deploy:observability-stack scope, existing before any onboarding
 # happened - now it goes through the same onboarding-repo request/
@@ -42,7 +42,7 @@ mimir:
       # offboarded tenants' residual data and "anonymous". Mimir's own
       # default is 0 (keep forever); 10 days = the shortest retention the
       # self-service promises (eng). Onboarded tenants get theirs from
-      # mimir-tenant-overrides.yaml (scripts/provision.py).
+      # mimir-tenant-overrides.yaml (go/internal/provision).
       compactor_blocks_retention_period: 240h
     # account_name/account_key are injected via Terraform set/set_sensitive
     # (terraform/environments/observability-stack/main.tf's own
@@ -56,7 +56,7 @@ mimir:
         container_name: mimir-blocks
     # G03/G04/G08: per-tenant recording and alerting rules (SLOs from
     # Sloth, baselines, status model) live in the Mimir ruler, loaded by
-    # scripts/sync-mimir-rules.py in tenants:rollout from rules/<tenant>/.
+    # go/internal/rules in tenants:rollout from rules/<tenant>/.
     # Own container, so rules never mix with TSDB blocks.
     ruler_storage:
       backend: azure
