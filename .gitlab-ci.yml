@@ -294,7 +294,7 @@ variables:
 .build_ci_image:
   stage: build
   image:
-    name: gcr.io/kaniko-project/executor:debug
+    name: gcr.io/kaniko-project/executor:v1.24.0-debug@sha256:2562c4fe551399514277ffff7dcca9a3b1628c4ea38cb017d7286dc6ea52f4cd
     entrypoint: [""]
   script:
     - mkdir -p /kaniko/.docker
@@ -383,7 +383,7 @@ build:ci-image-ansible-windows:
 build:ci-image-scan:
   stage: build
   image:
-    name: ghcr.io/aquasecurity/trivy:0.76.2
+    name: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     entrypoint: [""]
   needs: ["build:ci-image-ansible-linux", "build:ci-image-ansible-windows"]
   allow_failure: true
@@ -411,7 +411,7 @@ build:ci-image-scan:
 
 validate:yaml:
   stage: validate
-  image: alpine:3.24.4
+  image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   script:
     - apk add --no-cache yamllint
     # Found live, twice already (see validate:python/validate:shell's
@@ -437,7 +437,7 @@ validate:yaml:
 
 validate:shell:
   stage: validate
-  image: koalaman/shellcheck-alpine:stable
+  image: koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd
   script:
     # scripts/ has held zero .sh files since deploy-tenants.sh (the
     # last one) moved to Terraform - the remaining shell scripts used
@@ -462,7 +462,7 @@ validate:shell:
 
 validate:python:
   stage: validate
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     # Pinned (ci/requirements/python-lint.txt), like every other tool
@@ -539,7 +539,7 @@ validate:rules:
 # deploy-instrumentations:*-windows-basis jobs use.
 validate:ansible:
   stage: validate
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   # Installs the full "ansible" pip package, not ansible-core - it
   # bundles ansible.windows already (needed to resolve
   # roles/middleware-dotnet's/platform-windows's win_* modules), no
@@ -577,7 +577,7 @@ validate:ansible:
 
 validate:manifests:
   stage: validate
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     - pip install --quiet -r ci/requirements/onboarding.txt
@@ -603,7 +603,7 @@ validate:manifests:
 # The job log lists the stale files.
 provision:check:
   stage: validate
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     - pip install --quiet -r ci/requirements/onboarding.txt
@@ -638,7 +638,7 @@ provision:check:
 # terraform/environments/fleet-4015-filestorage's workload Deployment.
 validate:python-deps:
   stage: validate
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     - pip install --quiet -r ci/requirements/audit.txt
@@ -674,7 +674,7 @@ validate:python-deps:
 validate:terraform:
   stage: validate
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   variables:
     TF_PLUGIN_CACHE_DIR: "${CI_PROJECT_DIR}/.terraform-plugin-cache"
@@ -708,7 +708,7 @@ validate:terraform:
 validate:dockerfile:
   stage: validate
   image:
-    name: hadolint/hadolint:v2.15.1-alpine
+    name: hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552
     entrypoint: [""]
   script:
     - hadolint --failure-threshold error ci/images/Dockerfile
@@ -734,7 +734,7 @@ validate:dockerfile:
 validate:k8s:
   stage: validate
   image:
-    name: ghcr.io/yannh/kubeconform:v0.8.0-alpine
+    name: ghcr.io/yannh/kubeconform:v0.8.0-alpine@sha256:6b90a5f23d846140ce0194fe050b1995e546eba938f3a6bf10c039dd5e24588f
     entrypoint: [""]
   variables:
     CRD_CATALOG_REF: 89c736bdde38b5fecd0f8436ec5f3aa3679a3b86
@@ -776,7 +776,7 @@ validate:k8s:
 validate:secrets:
   stage: validate
   image:
-    name: ghcr.io/gitleaks/gitleaks:v8.30.1
+    name: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
     entrypoint: [""]
   variables:
     GIT_DEPTH: "0"
@@ -801,7 +801,7 @@ validate:secrets:
 validate:iac:
   stage: validate
   image:
-    name: ghcr.io/aquasecurity/trivy:0.76.2
+    name: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     entrypoint: [""]
   script:
     - >
@@ -862,7 +862,7 @@ validate:iac:
 # main's branch protection.
 tenants:create-mr:
   stage: tenants
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     - pip install --quiet -r ci/requirements/onboarding.txt
@@ -883,7 +883,7 @@ tenants:create-mr:
 # trigger call can only ever start one of these three jobs.
 tenants:update-mr:
   stage: tenants
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     - pip install --quiet -r ci/requirements/onboarding.txt
@@ -898,7 +898,7 @@ tenants:update-mr:
 # of these two jobs, never both/neither for the same call.
 tenants:offboarding-mr:
   stage: tenants
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   script:
     - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
     - pip install --quiet -r ci/requirements/onboarding.txt
@@ -928,7 +928,7 @@ tenants:offboarding-mr:
 # comment).
 tenants:apply:
   stage: tenants
-  image: python:3.15.2-slim
+  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
   # Serializes this job and tenants:rollout across ALL pipelines
   # (GitLab's own mutual-exclusion primitive, Free tier) - merging
   # several onboarding MRs close together starts that many pipelines,
@@ -1029,7 +1029,7 @@ tenants:apply:
 # current URL.
 pages:
   stage: tenants
-  image: alpine:3.24.4
+  image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   script:
     - mkdir -p public
     - cp form/index.html public/index.html
@@ -1376,7 +1376,7 @@ pages:
 build:terraform-plan:
   stage: build
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   script:
     - !reference [.terraform_init, script]
@@ -1441,7 +1441,7 @@ build:terraform-plan:
 deploy:infra:
   stage: deploy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   script:
     - !reference [.terraform_init, script]
@@ -1492,7 +1492,7 @@ deploy:infra:
 deploy:observability-stack:
   stage: deploy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   needs:
     - job: deploy:infra
@@ -1551,7 +1551,7 @@ deploy:observability-stack:
 deploy-aiops:aiops:
   stage: deploy-aiops
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   script:
     - !reference [.terraform_init_aiops, script]
@@ -1824,7 +1824,7 @@ tenants:rollout:
 deploy-fleets:1229-windows-basis:
   extends: .deploy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -1848,7 +1848,7 @@ deploy-fleets:1229-windows-basis:
 deploy-fleets:1286-linux-basis:
   extends: .deploy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -1872,7 +1872,7 @@ deploy-fleets:1286-linux-basis:
 deploy-fleets:1294-netzwerk-basis:
   extends: .deploy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -1896,7 +1896,7 @@ deploy-fleets:1294-netzwerk-basis:
 deploy-fleets:4015-filestorage:
   extends: .deploy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -1998,7 +1998,7 @@ deploy-fleets:4711-mitarbeiterverzeichnis:
 deploy-fleets:4720-otel-astronomy-shop:
   extends: .deploy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -2023,7 +2023,7 @@ deploy-fleets:4720-otel-astronomy-shop:
 deploy-fleets:4721-kundenverwaltung:
   extends: .deploy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -2295,7 +2295,7 @@ deploy-instrumentations:1286-linux-basis:
 deploy-instrumentations:1294-netzwerk-basis:
   extends: .instrument_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -2319,7 +2319,7 @@ deploy-instrumentations:1294-netzwerk-basis:
 deploy-instrumentations:4015-filestorage:
   extends: .instrument_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -2405,7 +2405,7 @@ deploy-instrumentations:4711-mitarbeiterverzeichnis:
 deploy-instrumentations:4720-otel-astronomy-shop:
   extends: .instrument_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -2430,7 +2430,7 @@ deploy-instrumentations:4720-otel-astronomy-shop:
 deploy-instrumentations:4721-kundenverwaltung:
   extends: .instrument_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   needs:
@@ -2792,7 +2792,7 @@ demo:uc4-fix:
             serviceAccountName: ingestion-budget-enforcer
             containers:
               - name: reset
-                image: python:3.15.2-slim
+                image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
                 command: ["python3", "/scripts/snapshot.py", "--reset-tenant", "4711-prod"]
                 volumeMounts:
                   - name: script
@@ -2863,7 +2863,7 @@ demo:uc4-fix:
 destroy:aiops:
   stage: destroy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   rules:
     - !reference [.skip_self_service_requests, rules]
@@ -2887,7 +2887,7 @@ destroy:aiops:
 destroy:1286-linux-basis:
   stage: destroy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   rules:
     - !reference [.skip_self_service_requests, rules]
@@ -2911,7 +2911,7 @@ destroy:1286-linux-basis:
 destroy:1229-windows-basis:
   stage: destroy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   rules:
     - !reference [.skip_self_service_requests, rules]
@@ -2935,7 +2935,7 @@ destroy:1229-windows-basis:
 destroy:4720-otel-astronomy-shop:
   extends: .destroy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   script:
@@ -2950,7 +2950,7 @@ destroy:4721-kundenverwaltung:
   # with, this is the sole destroy job for this combined environment.
   extends: .destroy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   script:
@@ -2961,7 +2961,7 @@ destroy:4721-kundenverwaltung:
 destroy:1294-netzwerk-basis:
   extends: .destroy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   script:
@@ -2972,7 +2972,7 @@ destroy:1294-netzwerk-basis:
 destroy:4015-filestorage:
   extends: .destroy_fleet
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   before_script: []
   script:
@@ -2987,7 +2987,7 @@ destroy:4015-filestorage:
 destroy:tenants:
   stage: destroy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   script:
     - !reference [.confirm_destroy, script]
@@ -3031,7 +3031,7 @@ destroy:tenants:
 destroy:observability-stack:
   stage: destroy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   needs:
     - job: deploy:observability-stack
@@ -3077,7 +3077,7 @@ destroy:observability-stack:
 destroy:infra:
   stage: destroy
   image:
-    name: hashicorp/terraform:1.17.2
+    name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
   needs:
     - job: destroy:observability-stack

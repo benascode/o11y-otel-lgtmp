@@ -17,4 +17,4 @@ otel_java_agent_version: "2.34.0"
 # naming (github.com/grafana/pyroscope-dotnet/releases) drifts fast,
 # confirm the current tag before relying on this pin.
 pyroscope_java_agent_version: "2.9.2"
-pyroscope_dotnet_version: "1.6.1"
+pyroscope_dotnet_version: "1.6.2"

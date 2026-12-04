@@ -8,7 +8,7 @@
 
 - name: Download .NET SDK installer
   ansible.windows.win_get_url:
-    url: https://aka.ms/dotnet/8.0/dotnet-sdk-win-x64.exe
+    url: https://aka.ms/dotnet/11.0/dotnet-sdk-win-x64.exe
     dest: "C:\\Windows\\Temp\\dotnet-sdk.exe"
 
 - name: Install .NET SDK

@@ -33,7 +33,7 @@
 # an exact version, never float" convention this whole file already
 # uses throughout.
 
-FROM mcr.microsoft.com/azure-cli:2.93.0-azurelinux4.0 AS base
+FROM mcr.microsoft.com/azure-cli:2.94.0-azurelinux4.0@sha256:df1210250a9ef6ff3a3fbbfeef3e69cdf400c3b9706414bc2a6b5d8554b9c34c AS base
 
 # Azure Linux 4 (GA 2026-11-17): tdnf is a symlink to dnf5 there, so the
 # tdnf calls below keep working. `tdnf -y upgrade` first: the base image
@@ -69,7 +69,7 @@ FROM base AS terraform
 # python3-pyyaml: scripts/sync-mimir-rules.py (tenants:rollout) and
 # scripts/generate-rules.py / test-rules.py (validate:rules) - the
 # azure-cli image's system python has no YAML module.
-ARG TERRAFORM_VERSION=1.17.2
+ARG TERRAFORM_VERSION=1.17.3
 RUN tdnf install -y unzip python3-pyyaml \
     && cd /tmp \
     && curl -fsSLO "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip" \
@@ -84,8 +84,8 @@ RUN tdnf install -y unzip python3-pyyaml \
 # and unit tests), copied from their pinned official images instead of
 # downloading release archives. Keep SLOTH_IMAGE/PROMTOOL_IMAGE in scripts/generate-rules.py
 # and scripts/test-rules.py in sync (used for local runs via docker).
-COPY --from=ghcr.io/slok/sloth:v0.16.0 /usr/local/bin/sloth /usr/local/bin/sloth
-COPY --from=prom/prometheus:v3.16.0 /bin/promtool /usr/local/bin/promtool
+COPY --from=ghcr.io/slok/sloth:v0.16.0@sha256:f0f0075b0d45c1cf684e92947508cc1d5bf573925f785f803a439b2306c8b9a5 /usr/local/bin/sloth /usr/local/bin/sloth
+COPY --from=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 /bin/promtool /usr/local/bin/promtool
 
 FROM terraform AS ansible-linux
 

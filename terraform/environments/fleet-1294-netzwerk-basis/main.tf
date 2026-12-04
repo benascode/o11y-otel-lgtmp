@@ -73,7 +73,7 @@ resource "kubernetes_deployment_v1" "snmp_device" {
       spec {
         container {
           name  = "snmpd"
-          image = "debian:13-slim"
+          image = "debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
 
           command = ["sh", "-c", <<-EOT
             set -eu
@@ -109,7 +109,7 @@ resource "kubernetes_deployment_v1" "snmp_device" {
 
         container {
           name  = "otel-collector"
-          image = "otel/opentelemetry-collector-contrib:0.166.0"
+          image = "otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
 
           args = ["--config=/etc/otelcol-contrib/config.yaml"]
 

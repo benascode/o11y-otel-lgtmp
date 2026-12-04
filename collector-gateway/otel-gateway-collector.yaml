@@ -7,7 +7,7 @@ metadata:
 spec:
   mode: deployment
   replicas: 2
-  image: otel/opentelemetry-collector-contrib:0.166.0
+  image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
   # F03: the shared OTLP ports bypass linkerd's inbound proxy, so
   # the gateway sees the real client pod IP (k8sattributes/source below).
   # Through the proxy every connection came from the gateway itself

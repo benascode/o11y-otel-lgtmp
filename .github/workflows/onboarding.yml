@@ -29,13 +29,13 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (contains(github.event.issue.labels.*.name, 'self-service') &&
        contains(fromJSON('["OWNER", "COLLABORATOR"]'), github.event.issue.author_association))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: write
       issues: write
-    container: python:3.15.2-slim
+    container: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     steps:
       # author_association COLLABORATOR also covers read/triage access:
       # require write access before acting on the issue.
