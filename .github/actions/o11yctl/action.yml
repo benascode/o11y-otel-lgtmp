@@ -10,8 +10,10 @@ runs:
       with:
         go-version-file: go/go.mod
         cache-dependency-path: go/go.sum
+    # Writes a fixed path below RUNNER_TEMP to GITHUB_PATH - no input
+    # or event data reaches it.
     - shell: bash
-      run: |
+      run: |  # zizmor: ignore[github-env]
         bin="${RUNNER_TEMP}/o11yctl-bin"
         CGO_ENABLED=0 go -C go build -trimpath -o "${bin}/o11yctl" ./cmd/o11yctl
         echo "${bin}" >> "${GITHUB_PATH}"
