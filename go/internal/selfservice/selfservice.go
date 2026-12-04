@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/manifest"
@@ -161,12 +163,12 @@ func render(n *yaml.Node) (string, error) {
 func (d *Deps) findManifest(systemID, what string) (string, error) {
 	var matches []string
 	for _, sub := range manifest.Subdirs {
-		m, _ := filepath.Glob(filepath.Join(d.Root, "manifests", sub, systemID+"-*.yaml"))
+		m, _ := filepath.Glob(filepath.Join(d.Root, repo.Manifests, sub, systemID+"-*.yml"))
 		matches = append(matches, m...)
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("no manifest found for system_id %q under manifests/{platforms,applications}/ - nothing to %s", systemID, what)
+		return "", fmt.Errorf("no manifest found for system_id %q under observability/manifests/{platforms,applications}/ - nothing to %s", systemID, what)
 	case 1:
 		return matches[0], nil
 	default:
@@ -257,7 +259,7 @@ func RunOnboard(ctx context.Context, d *Deps) (string, error) {
 	if typ == "platform" {
 		sub = "platforms"
 	}
-	rel := filepath.ToSlash(filepath.Join("manifests", sub, id+"-"+slugify(name)+".yaml"))
+	rel := filepath.ToSlash(filepath.Join(repo.Manifests, sub, id+"-"+slugify(name)+".yml"))
 	path := filepath.Join(d.Root, filepath.FromSlash(rel))
 	if _, err := os.Stat(path); err == nil {
 		return "", fmt.Errorf("%s already exists - onboarding only creates new systems; use an update request or a normal pull request", rel)

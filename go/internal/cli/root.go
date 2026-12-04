@@ -65,7 +65,8 @@ func (a *app) rootCommand() *cobra.Command {
 onboarding manifests, regenerates everything derived from them (limits,
 budgets, datasources, certificates, collector routing, dashboards, rules),
 turns self-service requests into pull/merge requests, enforces the daily
-ingestion budgets in the cluster and drives the demo use cases.`,
+ingestion budgets in the cluster, deploys the platform and the demo fleet
+from the CI pipelines and drives the demo use cases.`,
 		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -81,6 +82,13 @@ ingestion budgets in the cluster and drives the demo use cases.`,
 		a.enforcerCommand(),
 		a.storageUsageCommand(),
 		a.demoCommand(),
+		a.tfCommand(),
+		a.platformCommand(),
+		a.fleetCommand(),
+		a.tenantsCommand(),
+		a.ciCommand(),
+		a.bootstrapCommand(),
+		a.workloadCommand(),
 	)
 	return root
 }

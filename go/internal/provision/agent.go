@@ -6,18 +6,20 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	. "github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
 )
 
 // AgentPlatformNamespaces are the AKS namespaces whose container logs
 // belong to the platform tenant 4087 (F20). Every other namespace must be
 // claimed by a manifest's k8s_namespaces, otherwise its logs are dropped.
-// Keep in sync with manifests/schema.json (k8s_namespaces "not" enum).
+// Keep in sync with observability/manifests/schema.json (k8s_namespaces "not" enum).
 var AgentPlatformNamespaces = []string{
 	"calico-system",
 	"cert-manager",
 	"default",
-	"ingress-traefik",
+	"envoy-gateway-system",
 	"kube-node-lease",
 	"kube-public",
 	"kube-system",
@@ -36,7 +38,7 @@ var AgentPlatformNamespaces = []string{
 //   - anything else -> logs/unattributed (dropped, visible as
 //     otelcol_exporter_sent_log_records{exporter="nop"}).
 func (r *run) writeAgentLogRouting() error {
-	path := filepath.Join(r.root, "instrumentation", "platforms", "4087-container-platform", "config.yaml")
+	path := filepath.Join(r.root, repo.Instrumentation, "platforms", "4087-container-platform", "config.yml")
 	doc, err := Load(path)
 	if err != nil {
 		return err

@@ -1,5 +1,5 @@
 ---
-# Translates scripts/fleet-4722-spesenabrechnung.sh 1:1 - installs the
+# Installs the
 # .NET SDK, publishes the Spesenabrechnung app, registers it as a
 # Windows service (deliberately started without
 # OTEL_EXPORTER_OTLP_ENDPOINT set, so no telemetry reaches this
@@ -24,14 +24,14 @@
     state: directory
 
 - name: Copy Spesenabrechnung source files
-  # Copied straight from app/4722-spesenabrechnung/ - the canonical
+  # Copied straight from apps/4722-spesenabrechnung/ - the canonical
   # copy, not duplicated under this role.
   ansible.windows.win_copy:
     src: "{{ item }}"
     dest: "C:\\spesenabrechnung\\{{ item | basename }}"
   loop:
-    - "{{ playbook_dir }}/../../app/4722-spesenabrechnung/Spesenabrechnung.csproj"
-    - "{{ playbook_dir }}/../../app/4722-spesenabrechnung/Program.cs"
+    - "{{ playbook_dir }}/../../apps/4722-spesenabrechnung/Spesenabrechnung.csproj"
+    - "{{ playbook_dir }}/../../apps/4722-spesenabrechnung/Program.cs"
 
 - name: Publish the Spesenabrechnung app
   ansible.windows.win_shell: |

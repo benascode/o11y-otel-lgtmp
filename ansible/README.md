@@ -10,16 +10,13 @@ chosen over `ansible-pull` because that has no clean Windows equivalent.
 Structure:
 
 - `roles/platform-linux/` – Rocky/RHEL platform setup, live: installs +
-  configures the OTel collector (translates
-  `scripts/instrumentation-1286-linux-basis.sh` - see that role's
-  `tasks/main.yml` for the 1:1 mapping), rendering
-  `instrumentation/platforms/1286-linux-basis/config.yaml` directly via `template:`
-  (`{{ role_path }}/../../../instrumentation/...`) - no separate copy
+  configures the OTel collector, rendering
+  `observability/instrumentation/platforms/1286-linux-basis/config.yml` directly via `template:`
+  (`{{ role_path }}/../../../observability/instrumentation/...`) - no separate copy
   lives under this role's own `templates/` anymore, that file is the
   single canonical one. Platform-team-owned, no application awareness.
-- `roles/platform-windows/` – same for Windows
-  (`scripts/instrumentation-1229-windows-basis.sh`), rendering
-  `instrumentation/platforms/1229-windows-basis/config.yaml` directly
+- `roles/platform-windows/` – same for Windows, rendering
+  `observability/instrumentation/platforms/1229-windows-basis/config.yml` directly
 - `playbooks/onboard-platform-linux.yml`/`onboard-platform-windows.yml`
   – one entry point per role above, run by the
   `instrumentation-1286-linux-basis`/`instrumentation-1229-windows-basis`
@@ -55,18 +52,14 @@ Structure:
   steps 3/4 - app running with no telemetry, then instrumented) is
   preserved without re-parsing module references across host groups
   (see `roles/platform-linux`'s own comment for why that matters).
-  `instrumentation/middleware/tomcat/tomcat.service.j2` (rendered
+  `observability/instrumentation/middleware/tomcat/tomcat.service.j2` (rendered
   directly, no local mirror under this role) is one template for both
   phases (conditional block), not two near-duplicate unit files - same
-  for that directory's `collector-config.yaml` (the Tomcat
+  for that directory's `collector-config.yml` (the Tomcat
   log-shipping sidecar).
 - `roles/middleware-dotnet/` – .NET app tier (4722 Spesenabrechnung) on
-  `vm-windows-demo`, translates `scripts/fleet-4722-spesenabrechnung.sh`/
-  `instrumentation-4722-spesenabrechnung.sh` (now deleted, CI-job-only
-  scripts - a different history than the Tomcat role above, but the
-  same end state: no hand-runnable shell equivalent kept alongside it
-  either). Same tagged two-phase structure. Copies
-  `app/4722-spesenabrechnung/{Spesenabrechnung.csproj,Program.cs}`
+  `vm-windows-demo`. Same tagged two-phase structure. Copies
+  `apps/4722-spesenabrechnung/{Spesenabrechnung.csproj,Program.cs}`
   straight from their canonical location rather than duplicating
   them under this role.
 - `roles/otlp_client_cert/` – shared OTLP mTLS client certificate

@@ -1,18 +1,14 @@
-# Terraform-managed replacement for scripts/fleet-4015-filestorage.sh /
-# instrumentation-4015-filestorage.sh / destroy-fleet-4015-filestorage.sh -
-# IaC Roadmap milestone "Terraform for the Kubernetes-native demo apps".
-# Real Azure Storage Account + a synthetic Python workload against it,
-# deliberately pointed at an inert OTLP endpoint until var.instrument
-# flips - see variables.tf.
+# Fleet 4015 (Filestorage): real Azure Storage Account + a synthetic workload against it
+# (`o11yctl workload filestorage`, go/internal/workload), deliberately
+# pointed at an inert OTLP endpoint until var.instrument flips - see
+# variables.tf.
 
 data "azurerm_kubernetes_cluster" "main" {
   name                = var.aks_cluster_name
   resource_group_name = var.resource_group_name
 }
 
-# Deterministic, state-tracked name instead of the old script's
-# fresh-random-every-run one (discovered again only by prefix-scanning
-# at destroy time) - `terraform destroy` now just deletes the one
+# Deterministic, state-tracked name: `terraform destroy` deletes the one
 # resource in its own state, same as everywhere else in this repo.
 resource "random_string" "storage_suffix" {
   length  = 8
@@ -22,7 +18,7 @@ resource "random_string" "storage_suffix" {
   special = false
 }
 
-# Existing finding, not yet assessed - see .trivyignore.yaml's header.
+# Existing finding, not yet assessed - see ci/security/trivyignore.yml's header.
 #trivy:ignore:AZU-0012
 resource "azurerm_storage_account" "filestorage" {
   name                     = "stotelddemo${random_string.storage_suffix.result}"
@@ -60,21 +56,6 @@ resource "kubernetes_secret_v1" "filestorage_credentials" {
   }
 }
 
-resource "kubernetes_config_map_v1" "filestorage_source" {
-  metadata {
-    name      = "filestorage-source"
-    namespace = kubernetes_namespace_v1.filestorage_demo.metadata[0].name
-  }
-
-  # instrumentation/platforms/object-storage/workload.py stays a
-  # separate file (not inlined) - it's the canonical reference read
-  # directly, same reason as every other *-demo source file this
-  # milestone keeps as file().
-  data = {
-    "workload.py" = file("${path.module}/../../../instrumentation/platforms/object-storage/workload.py")
-  }
-}
-
 resource "kubernetes_deployment_v1" "filestorage_workload" {
   metadata {
     name      = "filestorage-workload"
@@ -99,17 +80,20 @@ resource "kubernetes_deployment_v1" "filestorage_workload" {
 
       spec {
         container {
-          name  = "workload"
-          image = "python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e"
+          name = "workload"
+          # The o11yctl image of the CronJobs (distroless, non-root):
+          # the workload is one of its commands - no runtime installs.
+          image = var.o11yctl_image
+          args  = ["workload", "filestorage"]
 
-          command = ["sh", "-c", <<-EOT
-            pip install --quiet azure-storage-blob \
-              opentelemetry-api opentelemetry-sdk \
-              opentelemetry-exporter-otlp-proto-http \
-              opentelemetry-instrumentation-logging
-            python /config/workload.py
-          EOT
-          ]
+          security_context {
+            run_as_non_root            = true
+            read_only_root_filesystem  = true
+            allow_privilege_escalation = false
+            capabilities {
+              drop = ["ALL"]
+            }
+          }
 
           # var.instrument flips this from an inert loopback address to
           # the real gateway - a plain env var change on the Deployment
@@ -137,24 +121,12 @@ resource "kubernetes_deployment_v1" "filestorage_workload" {
 
           resources {
             requests = {
-              cpu    = "50m"
-              memory = "128Mi"
+              cpu    = "10m"
+              memory = "32Mi"
             }
             limits = {
-              memory = "256Mi"
+              memory = "64Mi"
             }
-          }
-
-          volume_mount {
-            name       = "source"
-            mount_path = "/config"
-          }
-        }
-
-        volume {
-          name = "source"
-          config_map {
-            name = kubernetes_config_map_v1.filestorage_source.metadata[0].name
           }
         }
       }
@@ -175,11 +147,6 @@ moved {
 moved {
   from = kubernetes_secret.filestorage_credentials
   to   = kubernetes_secret_v1.filestorage_credentials
-}
-
-moved {
-  from = kubernetes_config_map.filestorage_source
-  to   = kubernetes_config_map_v1.filestorage_source
 }
 
 moved {

@@ -1,8 +1,5 @@
-# Terraform-managed replacement for scripts/fleet-1286-linux-basis.sh's
-# `az vm create` - see terraform/modules/client-vm's own comment for the
-# full reasoning (naming compatibility with the downstream fleet-4711/
-# destroy-fleet-1286 scripts, ephemeral SSH key since all access happens
-# via `az vm run-command`).
+# Fleet 1286 (Linux Basis): the Rocky Linux VM vm-rocky-demo - see
+# terraform/modules/client-vm's own comment.
 
 data "azurerm_subnet" "clients" {
   name                 = "clients-subnet"

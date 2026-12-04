@@ -37,14 +37,14 @@ variable "grafana_admin_password" {
 
 variable "openclaw_hooks_token" {
   type        = string
-  description = "Bearer token Grafana's webhook contact point (alerting/shared/openclaw-webhook.yaml) sends to OpenClaw's /hooks/agent endpoint. Stored in the platform Key Vault (write-only, not in the Terraform state) and mounted into Grafana by the Secrets Store CSI driver, read via $__file{} - never rendered into a ConfigMap or Kubernetes Secret. Required (precondition on azurerm_key_vault_secret.openclaw_hooks_token). Same CI/CD variable (OPENCLAW_HOOKS_TOKEN) as terraform/environments/aiops."
+  description = "Bearer token Grafana's webhook contact point (observability/alerting/shared/openclaw-webhook.yml) sends to OpenClaw's /hooks/agent endpoint. Stored in the platform Key Vault (write-only, not in the Terraform state) and mounted into Grafana by the Secrets Store CSI driver, read via $__file{} - never rendered into a ConfigMap or Kubernetes Secret. Required (precondition on azurerm_key_vault_secret.openclaw_hooks_token). Same CI/CD variable (OPENCLAW_HOOKS_TOKEN) as terraform/environments/aiops."
   default     = ""
   sensitive   = true
 }
 
 variable "o11yctl_image" {
   type        = string
-  description = "o11yctl image of the in-cluster CronJobs (budget enforcer, storage usage), as name:tag@sha256:digest. The deploy pipelines build it from go/ (ci/scripts/o11yctl-image.sh) and pass it in."
+  description = "o11yctl image of the in-cluster CronJobs (budget enforcer, storage usage), as name:tag@sha256:digest. The deploy pipelines build it from go/ (tag: o11yctl ci image-tag) and pass it in."
   validation {
     condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$", var.o11yctl_image))
     error_message = "o11yctl_image must be pinned by tag and digest (name:tag@sha256:...)."

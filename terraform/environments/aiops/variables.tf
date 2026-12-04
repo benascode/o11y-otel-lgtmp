@@ -11,12 +11,12 @@ variable "aks_cluster_name" {
 
 variable "dns_zone_name" {
   type        = string
-  description = "Name of the already existing Azure DNS subdomain zone (see README section A2) - openclaw.<this> gets its own A record/Certificate/IngressRoute, same pattern as Grafana's in observability-stack."
+  description = "Name of the already existing Azure DNS subdomain zone (see README section A2) - openclaw.<this> gets its own A record/HTTPRoute, same pattern as Grafana's in observability-stack."
 }
 
 variable "cert_manager_client_id" {
   type        = string
-  description = "App ID of the cert-manager Service Principal (README section A6). Empty string skips OpenClaw's Certificate/IngressRoute/DNS record entirely, same guard observability-stack-crs uses for Grafana's - the ClusterIssuer they'd reference doesn't exist without it."
+  description = "App ID of the cert-manager Service Principal (README section A6). Empty string skips OpenClaw's HTTPRoute/DNS record entirely, same guard observability-stack-crs uses for Grafana's - the ClusterIssuer they'd reference doesn't exist without it."
   default     = ""
 }
 
@@ -49,18 +49,18 @@ variable "openclaw_hooks_token" {
 
 variable "openclaw_agent_name" {
   type        = string
-  description = "Display name of the OpenClaw agent, injected into openclaw/workspace-templates/IDENTITY.md."
+  description = "Display name of the OpenClaw agent, injected into platform/openclaw/workspace-templates/IDENTITY.md."
   default     = "Claw"
 }
 
 variable "openclaw_organisation_name" {
   type        = string
-  description = "Organisation name injected into openclaw/workspace-templates/{AGENTS,IDENTITY,USER}.md."
+  description = "Organisation name injected into platform/openclaw/workspace-templates/{AGENTS,IDENTITY,USER}.md."
   default     = "observability-otel-demo"
 }
 
 variable "openclaw_operator_name" {
   type        = string
-  description = "Primary operator name injected into openclaw/workspace-templates/USER.md."
+  description = "Primary operator name injected into platform/openclaw/workspace-templates/USER.md."
   default     = "SRE Team"
 }

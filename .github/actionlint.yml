@@ -1,0 +1,8 @@
+---
+self-hosted-runner:
+  labels:
+    # Self-hosted runner on the management VM (see o11yctl bootstrap runner)
+    - otel-demo
+    # GitHub-hosted Ubuntu 26.04 image; actionlint 1.7.12 does not know
+    # this label yet.
+    - ubuntu-26.04

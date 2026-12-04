@@ -1,7 +1,6 @@
 ---
-# Ansible translation of scripts/instrumentation-1229-windows-basis.sh -
-# installs and configures the platform's own OTel collector, rendering
-# instrumentation/platforms/1229-windows-basis/config.yaml directly (the single
+# Installs and configures the platform's own OTel collector, rendering
+# observability/instrumentation/platforms/1229-windows-basis/config.yml directly (the single
 # canonical copy - no separate mirror lives under this role's own
 # templates/ anymore). Platform-team-owned, no application awareness.
 
@@ -77,7 +76,7 @@
 - name: Read OS caption and build number
   # The Windows equivalent of Linux's /etc/os-release - read once here,
   # set as machine env vars below (${env:OS_NAME}/${env:OS_BUILD} in
-  # instrumentation/platforms/1229-windows-basis/config.yaml), the same "read it
+  # observability/instrumentation/platforms/1229-windows-basis/config.yml), the same "read it
   # once at setup time" pattern - see that file's own comment for why
   # resourcedetection's "system" detector doesn't cover this on
   # Windows.
@@ -123,7 +122,7 @@
 
 - name: Deploy collector config
   ansible.windows.win_template:
-    src: "{{ role_path }}/../../../instrumentation/platforms/1229-windows-basis/config.yaml"
+    src: "{{ role_path }}/../../../observability/instrumentation/platforms/1229-windows-basis/config.yml"
     dest: "C:\\Program Files\\OpenTelemetry Collector\\config.yaml"
   notify: Restart otelcol-contrib
 

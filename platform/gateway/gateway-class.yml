@@ -1,0 +1,11 @@
+---
+# The one GatewayClass of the cluster, served by Envoy Gateway
+# (helm_release.envoy_gateway, terraform/environments/observability-stack).
+# Each Gateway brings its own EnvoyProxy settings via
+# spec.infrastructure.parametersRef.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller

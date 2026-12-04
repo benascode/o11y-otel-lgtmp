@@ -1,7 +1,7 @@
 ---
-# Ansible translation of scripts/fleet-4722-spesenabrechnung.sh /
-# instrumentation-4722-spesenabrechnung.sh. The app's own source files
-# (app/4722-spesenabrechnung/{Spesenabrechnung.csproj,Program.cs})
+# 4722 Spesenabrechnung (.NET) on vm-windows-demo: install.yml and
+# instrument.yml, selected by tag. The app's own source files
+# (apps/4722-spesenabrechnung/{Spesenabrechnung.csproj,Program.cs})
 # stay in place as the canonical, documented copy - install.yml copies
 # them onto the VM from there directly, not from a duplicate under this
 # role.

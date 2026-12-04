@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	. "github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
@@ -64,7 +66,7 @@ type group struct {
 	node *yaml.Node
 }
 
-// desired reads {tenant: groups} from rules/<tenant>/*.yaml.
+// desired reads {tenant: groups} from observability/rules/<tenant>/*.yml.
 func desired(rulesDir string) (map[string][]group, []string, error) {
 	entries, err := os.ReadDir(rulesDir)
 	if err != nil {
@@ -86,7 +88,14 @@ func desired(rulesDir string) (map[string][]group, []string, error) {
 		}
 		var files []string
 		for _, d := range dirEntries {
-			if !d.IsDir() && strings.HasSuffix(d.Name(), ".yaml") {
+			if d.IsDir() {
+				continue
+			}
+			// .yml only: a skipped .yaml file would delete its live groups.
+			if strings.HasSuffix(d.Name(), ".yaml") {
+				return nil, nil, fmt.Errorf("%s: rename to .yml (the repository uses .yml only)", filepath.Join(rulesDir, tenant, d.Name()))
+			}
+			if strings.HasSuffix(d.Name(), ".yml") {
 				files = append(files, filepath.Join(rulesDir, tenant, d.Name()))
 			}
 		}
@@ -128,7 +137,7 @@ func desired(rulesDir string) (map[string][]group, []string, error) {
 	return out, tenants, nil
 }
 
-// Sync uploads rules/<tenant>/*.yaml into the Mimir ruler at base (one
+// Sync uploads observability/rules/<tenant>/*.yml into the Mimir ruler at base (one
 // namespace "repo" per tenant): every group is created or replaced,
 // groups no longer in the files are deleted, and tenants without a rules
 // folder lose their "repo" namespace. It talks to the ruler directly (the
@@ -136,7 +145,7 @@ func desired(rulesDir string) (map[string][]group, []string, error) {
 // port-forward. Returns the number of failed requests.
 func Sync(ctx context.Context, root, base string, dryRun bool, log, errLog io.Writer) (int, error) {
 	s := &syncer{base: strings.TrimRight(base, "/"), client: &http.Client{Timeout: 30 * time.Second}, ctx: ctx}
-	want, tenants, err := desired(filepath.Join(root, "rules"))
+	want, tenants, err := desired(filepath.Join(root, repo.Rules))
 	if err != nil {
 		return 0, err
 	}
@@ -229,7 +238,7 @@ func Sync(ctx context.Context, root, base string, dryRun bool, log, errLog io.Wr
 	}
 	sort.Strings(gone)
 	for _, tenant := range gone {
-		fmt.Fprintf(log, "%s: delete namespace %s (no rules/%s/ any more)\n", tenant, Namespace, tenant)
+		fmt.Fprintf(log, "%s: delete namespace %s (no observability/rules/%s/ any more)\n", tenant, Namespace, tenant)
 		if !dryRun {
 			st, b, err := s.do(http.MethodDelete, nsURL, tenant, nil)
 			check(st, b, err, http.StatusOK, http.StatusAccepted, http.StatusNotFound)

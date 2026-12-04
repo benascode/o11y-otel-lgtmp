@@ -1,0 +1,28 @@
+---
+# F06: forwarding headers sent by a client are dropped before Envoy
+# processes the request. Envoy then sets X-Forwarded-For (and
+# X-Forwarded-Proto) itself from the connection: nothing upstream is
+# trusted (no xForwardedFor.numTrustedHops), the LoadBalancer keeps the
+# real source IP (externalTrafficPolicy: Local). Without this, Envoy
+# would append to a forged X-Forwarded-For, and Grafana - which reads
+# X-Real-Ip/X-Forwarded-For first and keys its login brute-force
+# protection on it - would log and count the forged address.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: public
+  namespace: envoy-gateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: public
+  headers:
+    earlyRequestHeaders:
+      remove:
+        - Forwarded
+        - X-Forwarded-For
+        - X-Forwarded-Host
+        - X-Forwarded-Port
+        - X-Forwarded-Proto
+        - X-Real-Ip

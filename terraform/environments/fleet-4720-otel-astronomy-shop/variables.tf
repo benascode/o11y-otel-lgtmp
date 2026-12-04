@@ -16,5 +16,5 @@ variable "dns_zone_name" {
 variable "instrument" {
   type        = bool
   default     = false
-  description = "false = provision with no telemetry (Demo Runbook step 2, fleet-4720-otel-astronomy-shop job - base values.yaml only); true = add OTel instrumentation (Demo Runbook step 4, instrumentation-4720-otel-astronomy-shop job - layers values-instrument.yaml's envOverrides on top, replacing the old `helm upgrade --reuse-values` two-step)."
+  description = "false = provision with no telemetry (Demo Runbook step 2, fleet-4720-otel-astronomy-shop job - base otel-demo-values.yml only); true = add OTel instrumentation (Demo Runbook step 4, instrumentation-4720-otel-astronomy-shop job - layers values-instrument.yml's envOverrides on top, replacing the old `helm upgrade --reuse-values` two-step)."
 }

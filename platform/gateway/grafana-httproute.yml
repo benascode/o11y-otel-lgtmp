@@ -1,0 +1,26 @@
+---
+# dns-zone.invalid stands for the DNS zone: Terraform replaces it
+# (replace(), not templatefile()) so this file stays a valid manifest -
+# CI validates it against the Gateway API schema, whose host name
+# pattern a ${...} placeholder would fail.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  parentRefs:
+    - name: public
+      namespace: envoy-gateway-system
+      sectionName: https-grafana
+  hostnames:
+    - "grafana.dns-zone.invalid"
+  rules:
+    # No overall request deadline (Envoy's default is 15s): long Grafana
+    # queries and the OpenClaw UI's WebSocket must not be cut off - as
+    # before with Traefik, which set none either.
+    - timeouts:
+        request: 0s
+      backendRefs:
+        - name: grafana
+          port: 80

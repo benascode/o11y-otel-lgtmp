@@ -1,15 +1,17 @@
 # CI/CD with GitHub Actions
 
 The repository runs on **GitHub Actions** (primary) and still carries the
-original **GitLab CI** pipeline (`.gitlab-ci.yml`). Both drive the same
-Terraform code, Ansible roles and scripts; the CI-specific logic lives in
-`ci/scripts/`, so the workflow files stay thin.
+original **GitLab CI** pipeline (`ci/gitlab/gitlab-ci.yml`). Both drive the same
+Terraform code and Ansible roles; every step calls `o11yctl` (`go/`,
+built from the checked-out commit by `.github/actions/o11yctl`), so the
+workflow files stay thin and hold no shell or Python logic. Only the
+linters run as their own tools.
 
 ## Workflows
 
 | Workflow | Trigger | Runner | Does |
 |---|---|---|---|
-| [CI](../.github/workflows/ci.yml) | pull request, push to `main` | GitHub-hosted | actionlint + zizmor, yamllint, shellcheck, Go (o11yctl: vet, tests, golangci-lint, image build), ruff (demo workload), ansible-lint, manifest schema + generated-file check, alert/SLO rule tests, gateway masking test, pip-audit, `terraform fmt`/`validate`, hadolint, kubeconform, gitleaks, trivy config |
+| [CI](../.github/workflows/ci.yml) | pull request, push to `main` | GitHub-hosted | actionlint + zizmor, yamllint, Go (o11yctl: vet, tests, golangci-lint, image build), ansible-lint, manifest schema + generated-file check, alert/SLO rule tests, gateway masking test, `terraform fmt`/`validate`, hadolint, kubeconform, gitleaks, trivy config + vulnerability scan of the ansible-lint pins |
 | [CI images](../.github/workflows/ci-images.yml) | change under `ci/images/`, manual | GitHub-hosted | builds the 4 CI tool images, pushes them to GHCR with SBOM + build provenance attestation, scans them |
 | [Infra plan](../.github/workflows/infra-plan.yml) | push to `main` touching AKS/network Terraform | GitHub-hosted | `terraform plan` of the infra environment |
 | [Deploy](../.github/workflows/deploy.yml) | manual | self-hosted | `everything` = rebuild from zero: infra → observability stack → tenants → fleets → instrumentations → aiops; every step can also run alone, optionally `plan_only` |
@@ -17,8 +19,9 @@ Terraform code, Ansible roles and scripts; the CI-specific logic lives in
 | [Tenants](../.github/workflows/tenants.yml) | merge to `main` touching tenant config, manual | hosted + self-hosted | verifies the generated files, rolls out tenant overrides, datasources, dashboards, gateway CR, rules |
 | [Self-service request](../.github/workflows/onboarding.yml) | issue from the self-service form, manual | GitHub-hosted | turns an onboarding/update/offboarding request into a pull request |
 | [Demo](../.github/workflows/demo.yml) | manual | self-hosted | break/fix of the four demo use cases |
-| [Pages](../.github/workflows/pages.yml) | change under `form/` | GitHub-hosted | publishes the self-service form |
-| [Security scans](../.github/workflows/security-scans.yml) | weekly, manual | GitHub-hosted | pip-audit + trivy on the CI images (new CVEs without a repo change) |
+| [Pages](../.github/workflows/pages.yml) | change under `observability/onboarding-form/` | GitHub-hosted | publishes the self-service form |
+| [Release](../.github/workflows/release.yml) | tag `v*.*.*` | GitHub-hosted | `o11yctl` binaries (Linux, macOS, Windows) + `SHA256SUMS` as a GitHub release, used by the one-time setup |
+| [Security scans](../.github/workflows/security-scans.yml) | weekly, manual | GitHub-hosted | trivy on the CI images and the ansible-lint pins (new CVEs without a repo change) |
 
 ### GitLab job → GitHub workflow
 
@@ -62,8 +65,8 @@ Terraform code, Ansible roles and scripts; the CI-specific logic lives in
   (keys, inventory, kubeconfigs) at the end.
 - **Serialized changes.** Deploy and Destroy share one concurrency group
   (never two at once against the environment); tenant rollouts have
-  their own group plus the newest-wins guard in
-  `ci/scripts/tenants-rollout.sh`.
+  their own group plus the newest-wins guard of
+  `o11yctl tenants rollout`.
 
 ### Accepted risks (demo trade-offs)
 
@@ -101,17 +104,20 @@ One-time, in this order.
    from [setup, section A](setup.md#a-one-time-bootstrapping-manual) stay
    the same (resource group, DNS zone, `aks-vnet`, cert-manager service
    principal); A3-A5 (GitLab CI service principal) are replaced by
-   `bootstrap/bootstrap.sh`. It needs the Azure CLI signed in with an
+   `o11yctl bootstrap azure`. It needs the Azure CLI signed in with an
    account that may create role assignments - a pipeline service
    principal with Contributor is not enough.
+
+   Download `o11yctl` for your platform and `SHA256SUMS` from the latest
+   release (`https://github.com/<owner>/<repo>/releases`) and verify it
+   (`sha256sum --ignore-missing -c SHA256SUMS`), or build it from a
+   checkout (`go -C go build -o ../o11yctl ./cmd/o11yctl`).
 
    **Azure Cloud Shell** (portal → `>_` → Bash), one line at a time:
 
    ```bash
-   git clone https://github.com/<owner>/<repo>.git && cd <repo>
-   export RG=<resource-group>
-   export GITHUB_REPO=<owner>/<repo>
-   ./bootstrap/bootstrap.sh
+   chmod +x o11yctl_*_linux_amd64 && mv o11yctl_*_linux_amd64 o11yctl
+   ./o11yctl bootstrap azure --resource-group <resource-group> --github-repo <owner>/<repo>
    ```
 
    **Or any machine with the Azure CLI**, with your own login in a
@@ -120,12 +126,10 @@ One-time, in this order.
    ```bash
    export AZURE_CONFIG_DIR=~/.azure-owner
    az login --use-device-code
-   export RG=<resource-group>
-   export GITHUB_REPO=<owner>/<repo>
-   ./bootstrap/bootstrap.sh
+   ./o11yctl bootstrap azure --resource-group <resource-group> --github-repo <owner>/<repo>
    ```
 
-   The script is idempotent. It creates the state storage account
+   The command is idempotent. It creates the state storage account
    (`stotelstate<hash>`, container `tfstate`), the managed identity
    `id-otel-demo-deploy` with federated credentials for the environment
    `demo` and its three role assignments, then prints the values for the
@@ -137,7 +141,7 @@ One-time, in this order.
 
    | Setting | Value |
    |---|---|
-   | `AZURE_RESOURCE_GROUP` | the resource group (same as `RG` above) |
+   | `AZURE_RESOURCE_GROUP` | the resource group (same as `--resource-group` above) |
    | `DNS_ZONE` | Azure DNS zone of the public hostnames, e.g. `sre.example.com` |
    | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_CLIENT_ID` | from bootstrap |
    | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` | from bootstrap |
@@ -164,8 +168,13 @@ One-time, in this order.
    New self-hosted runner:
 
    ```bash
-   GITHUB_REPO=<owner>/<repo> RUNNER_TOKEN=<token> RUNNER_COUNT=2 ./bootstrap/github-runner.sh
+   read -rs RUNNER_TOKEN && export RUNNER_TOKEN   # paste the token, Enter
+   sudo --preserve-env=RUNNER_TOKEN ./o11yctl bootstrap runner --github-repo <owner>/<repo> --count 2
    ```
+
+   The token is read from the environment only and handed to the
+   runner's `config.sh` the same way - never a command-line argument, so
+   it stays out of the process list and the shell history.
 
 5. **CI images.** Run the *CI images* workflow once (it also runs on
    every change under `ci/images/`). Then Packages → each `ci-tools/*`
@@ -191,7 +200,8 @@ One-time, in this order.
 az login
 export ARM_USE_AZUREAD=true TFSTATE_RESOURCE_GROUP=... TFSTATE_STORAGE_ACCOUNT=... TFSTATE_CONTAINER=tfstate
 export TF_VAR_resource_group_name=<resource-group> TF_VAR_dns_zone_name=<dns-zone>
-ci/scripts/tf-init.sh demo && terraform -chdir=terraform/environments/demo plan
+o11yctl tf init demo && terraform -chdir=terraform/environments/demo plan
+# or in one step: o11yctl platform infra plan
 ```
 
 Your user needs "Storage Blob Data Contributor" on the state storage
@@ -202,7 +212,8 @@ account (bootstrap grants it to whoever runs it).
 - GitLab shows a manual button per job; GitHub has no manual jobs, so
   Deploy/Destroy take a `scope` (and `systems`) input instead.
 - Separate Terraform states: GitHub keeps state in Azure Storage, GitLab
-  in its own HTTP state backend (`ci/gitlab/http-backend-override.sh`).
+  in its own HTTP state backend (`o11yctl` selects it inside GitLab CI,
+  or with `TF_BACKEND=gitlab`).
   Use one platform per environment at a time - both would otherwise
   manage the same Azure resources from different states.
 - The Key Vault of the observability stack is only soft-deleted on

@@ -62,7 +62,7 @@ pipeline.
   generated into per-tenant Mimir ruler rules and unit-tested with
   `promtool`.
 - **AIOps remediation** - OpenClaw receives Grafana alerts, fixes them
-  autonomously when a matching runbook exists in `sre/runbooks/`, and asks
+  autonomously when a matching runbook exists in `platform/openclaw/runbooks/`, and asks
   a human otherwise.
 - **Rebuild from zero** - one workflow run creates network, AKS, the
   stack, the demo fleet and its instrumentation; one run tears it down.
@@ -90,16 +90,17 @@ flowchart LR
 
 1. **Infrastructure** - Terraform creates the network and the AKS cluster
    (`terraform/environments/demo`), then the LGTM+P stack, the OpenTelemetry
-   Operator, Traefik and cert-manager with Let's Encrypt via Azure DNS.
-2. **Tenants** - each manifest in `manifests/` describes a system (owner,
+   Operator, Envoy Gateway (Gateway API) and cert-manager with Let's
+   Encrypt via Azure DNS.
+2. **Tenants** - each manifest in `observability/manifests/` describes a system (owner,
    cost center, environments, size class). `o11yctl provision`
    generates the tenant's limits, gateway receiver, datasources,
    dashboards and rules; the tenants workflow applies them.
 3. **Fleet** - demo systems run as Kubernetes workloads or as Azure VMs
    (Linux, Windows); Ansible installs and configures the collectors and
    the application-level instrumentation on the VMs.
-4. **Ingestion** - clients send OTLP over mTLS through Traefik (TCP, SNI
-   passthrough) to their tenant's receiver on the gateway, which enforces
+4. **Ingestion** - clients send OTLP over mTLS through Envoy Gateway (TLS
+   passthrough, routed by SNI) to their tenant's receiver on the gateway, which enforces
    the tenant's identity and forwards to Loki, Mimir and Tempo. Profiles
    go to Pyroscope through an ingest proxy with per-tenant credentials.
 5. **Alerting and remediation** - per-tenant rules fire in Grafana; the
@@ -110,7 +111,7 @@ flowchart LR
 
 | Component | Requirement |
 |---|---|
-| Azure | A subscription with one resource group you are **Owner** of (Contributor for the pipeline identity plus one scoped role assignment, see [bootstrap](bootstrap/bootstrap.sh)) |
+| Azure | A subscription with one resource group you are **Owner** of (Contributor for the pipeline identity plus one scoped role assignment, see [setup](docs/github-actions.md#setup)) |
 | DNS | An Azure DNS zone for a subdomain (e.g. `sre.example.com`), delegated from your parent domain |
 | Management VM | A small Linux VM in the resource group that hosts the self-hosted runner - the fleet VMs only accept SSH/WinRM from its public IP |
 | CI | GitHub Actions (primary) or GitLab CI (alternative) |
@@ -121,12 +122,11 @@ flowchart LR
 1. **Azure** - create the DNS zone, `aks-vnet` and the cert-manager service
    principal ([setup, section A](docs/setup.md#a-one-time-bootstrapping-manual)),
    then run the bootstrap as **Owner** of the resource group - in Azure
-   Cloud Shell (Bash) or anywhere with the Azure CLI and your own login:
+   Cloud Shell (Bash) or anywhere with the Azure CLI and your own login,
+   with the `o11yctl` binary of the latest
+   [release](https://github.com/<owner>/<repo>/releases) (checksums in `SHA256SUMS`):
    ```sh
-   git clone https://github.com/<owner>/<repo>.git && cd <repo>
-   export RG=<resource-group>
-   export GITHUB_REPO=<owner>/<repo>
-   ./bootstrap/bootstrap.sh
+   ./o11yctl bootstrap azure --resource-group <resource-group> --github-repo <owner>/<repo>
    ```
    It creates the Terraform state storage and an OIDC-federated managed
    identity and prints the settings for the next step
@@ -135,7 +135,8 @@ flowchart LR
    `main` only) and add the [settings and secrets](#configuration).
 3. **Runner** - register the self-hosted runner on the management VM:
    ```sh
-   GITHUB_REPO=<owner>/<repo> RUNNER_TOKEN=<token> RUNNER_COUNT=2 ./bootstrap/github-runner.sh
+   read -rs RUNNER_TOKEN && export RUNNER_TOKEN   # paste the token, Enter
+   sudo --preserve-env=RUNNER_TOKEN ./o11yctl bootstrap runner --github-repo <owner>/<repo> --count 2
    ```
 4. **CI images** - run the *CI images* workflow once and make the
    `ci-tools/*` packages public.
@@ -158,9 +159,9 @@ does not allow secrets where they are used).
 |---|---|---|
 | `AZURE_RESOURCE_GROUP` | yes | Resource group everything is deployed into |
 | `DNS_ZONE` | yes | Azure DNS zone of the public hostnames, e.g. `sre.example.com` |
-| `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | yes | Printed by `bootstrap.sh` |
-| `AZURE_CLIENT_ID` | yes | Client ID of the deploy identity `id-otel-demo-deploy`, printed by `bootstrap.sh` |
-| `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` | yes | Terraform state location, printed by `bootstrap.sh` (container `tfstate`) |
+| `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | yes | Printed by `o11yctl bootstrap azure` |
+| `AZURE_CLIENT_ID` | yes | Client ID of the deploy identity `id-otel-demo-deploy`, printed by `o11yctl bootstrap azure` |
+| `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `TFSTATE_CONTAINER` | yes | Terraform state location, printed by `o11yctl bootstrap azure` (container `tfstate`) |
 | `CERT_MANAGER_CLIENT_ID` | yes | cert-manager service principal (DNS-01 challenges) |
 | `ACME_EMAIL` | no | Let's Encrypt contact address; default none |
 | `OPENCLAW_MODEL`, `AGENT_NAME`, `ORGANISATION_NAME`, `OPERATOR_NAME` | no | OpenClaw model and identity strings |
@@ -183,7 +184,7 @@ does not allow secrets where they are used).
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| **CI** | pull request, push to `main` | Lints workflows, YAML, shell, Go (o11yctl, with unit tests), Python (demo workload), Ansible, Terraform, Dockerfile and Kubernetes manifests; validates manifests and generated files; tests alert/SLO rules and the gateway masking rules; scans for secrets and misconfigurations |
+| **CI** | pull request, push to `main` | Lints workflows, YAML, Go (o11yctl, with unit tests), Ansible, Terraform, Dockerfile and Kubernetes manifests; validates manifests and generated files; tests alert/SLO rules and the gateway masking rules; scans for secrets and misconfigurations |
 | **Deploy** | manual | `everything` or one scope: infra, observability-stack, tenants, fleets, instrumentations, aiops; optional system filter and plan-only |
 | **Destroy** | manual, confirm with `destroy` | Reverse order of Deploy |
 | **Tenants** | merge touching tenant config | Verifies the generated files, rolls out tenants |
@@ -204,7 +205,7 @@ it rolls the tenant out. Details: [docs/self-service.md](docs/self-service.md).
 
 ### GitLab CI (alternative)
 
-`.gitlab-ci.yml` provides the same pipeline with manual jobs per step and
+`ci/gitlab/gitlab-ci.yml` provides the same pipeline with manual jobs per step and
 the GitLab-managed Terraform state. Moving the project to GitLab:
 [docs/gitlab-ci.md](docs/gitlab-ci.md).
 
@@ -213,7 +214,7 @@ the GitLab-managed Terraform state. Moving the project to GitLab:
 - **Teardown** - **Actions → Destroy**, scope `everything`. The DNS zone,
   `aks-vnet` and the management VM stay
   ([details](docs/operations.md#destroy)).
-- **Scheduled scans** - weekly `pip-audit` and Trivy runs catch new CVEs
+- **Scheduled scans** - weekly Trivy runs catch new CVEs
   without a repository change.
 - **Updates** - versions are pinned everywhere (actions by commit SHA,
   charts, images, tools) and updated deliberately; there is no automated
@@ -269,10 +270,11 @@ protects the backends from bursts; the daily budget (size class × days)
 is what the tenant pays for. A tenant that exhausts its budget is
 throttled until the daily reset.
 
-**Two CI systems, one code base.** Terraform, Ansible, the provisioning
-scripts and the CI images are shared; GitHub Actions and GitLab CI each
-orchestrate them in their own way (`ci/scripts/` for GitHub, inline jobs
-in `.gitlab-ci.yml`). The Terraform state backend differs.
+**Two CI systems, one code base.** Terraform, Ansible, `o11yctl`
+and the CI images are shared; every GitHub workflow step and GitLab job
+calls the same `o11yctl` commands, which detect the CI system. Only the
+Terraform state backend differs (Azure Storage on GitHub, GitLab-managed
+state on GitLab).
 
 **Self-hosted runner for the fleet.** GitHub-hosted runners have changing
 IPs; opening the fleet NSGs to them would undo the management-IP
@@ -303,7 +305,7 @@ demo helpers. `o11yctl --help` lists all commands.
 ```sh
 go -C go build -o o11yctl ./cmd/o11yctl && export PATH="$PWD/go:$PATH"
 o11yctl manifests validate
-o11yctl provision            # regenerate everything derived from manifests/
+o11yctl provision            # regenerate everything derived from observability/manifests/
 o11yctl provision --check    # CI: generated files up to date
 o11yctl rules generate --check && o11yctl rules test
 o11yctl redaction test       # gateway masking rules (docker)
@@ -319,15 +321,15 @@ CI image has both) or run their pinned images via docker.
 |---|---|
 | `terraform/` | Environments (infra, observability stack, tenants, fleets, aiops) and modules |
 | `ansible/` | Collector and middleware instrumentation for the VMs |
-| `helm/values/` | LGTM+P, OpenTelemetry Operator, Traefik values |
-| `collector-gateway/`, `instrumentation/` | Gateway and per-system collector configurations |
-| `manifests/`, `form/` | Tenant manifests (JSON Schema) and the self-service form |
-| `go/` | `o11yctl`: provisioning, rules, self-service, budget enforcer, demo helpers |
-| `alerting/`, `slo/`, `rules/` | Alert rules, OpenSLO definitions, generated ruler rules |
-| `dashboards/`, `datasources/` | Grafana dashboards and per-tenant datasources |
-| `openclaw/`, `sre/runbooks/` | AIOps agent configuration and its runbooks |
-| `app/` | Source of the demo applications |
-| `ci/`, `bootstrap/`, `.github/` | CI images and scripts, one-time setup, workflows |
+| `platform/helm/` | LGTM+P, OpenTelemetry Operator values |
+| `platform/collector-gateway/`, `observability/instrumentation/` | Gateway and per-system collector configurations |
+| `observability/manifests/`, `observability/onboarding-form/` | Tenant manifests (JSON Schema) and the self-service form |
+| `go/` | `o11yctl`: provisioning, rules, self-service, budget enforcer, CI/deploy steps, one-time setup, demo |
+| `observability/alerting/`, `observability/slo/`, `observability/rules/` | Alert rules, OpenSLO definitions, generated ruler rules |
+| `observability/dashboards/`, `observability/datasources/` | Grafana dashboards and per-tenant datasources |
+| `platform/openclaw/`, `platform/openclaw/runbooks/` | AIOps agent configuration and its runbooks |
+| `apps/` | Source of the demo applications |
+| `ci/`, `.github/` | CI images, GitLab pipeline, scanner config, workflows |
 
 ## Documentation
 

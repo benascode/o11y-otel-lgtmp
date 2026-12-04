@@ -1,24 +1,14 @@
-# Terraform-managed replacement for the `az vm create` call in
-# scripts/fleet-1286-linux-basis.sh/fleet-1229-windows-basis.sh -
-# IaC Roadmap milestone, see main README. Deliberately provisioning
-# only - no OTel collector/agent install, no app deployment, matching
-# the existing split between fleet-* (provisioning) and
-# instrumentation-* (Demo Runbook step 4) that this module doesn't
-# change - it's instrumentation-1286-linux-basis/
-# instrumentation-1229-windows-basis that consume this module's SSH
-# key/WinRM password outputs (via `terraform output` against this same
-# state) to run Ansible against the VM afterward, a later and fully
-# independent CI job.
+# One demo VM (Linux or Windows) with its NIC, public IP and NSG.
+# Provisioning only - no OTel collector/agent install, no app
+# deployment: the instrumentation step (`o11yctl fleet <id> instrument`)
+# reads this module's SSH key/WinRM password outputs (via `terraform
+# output` against this same state) and runs Ansible against the VM
+# afterwards, a separate CI job.
 #
-# `az vm create` without an explicit --nic/--nsg auto-creates a NIC,
-# Public IP, and NSG (with a default SSH/RDP-only rule) using
-# `<vm_name>VMNic`/`<vm_name>PublicIP`/`<vm_name>NSG` naming - this
-# module creates the same three resources explicitly (Terraform has no
-# equivalent auto-create convenience) with the same names, so
-# fleet-4711-mitarbeiterverzeichnis.sh/fleet-4722-spesenabrechnung.sh's
-# own `az network nsg rule create --nsg-name <vm_name>NSG` calls (adding
-# their own app's public port on top of the base VM, after this module
-# already ran) keep working completely unchanged. The base SSH/RDP rule
+# NIC, public IP and NSG are named `<vm_name>VMNic`/`<vm_name>PublicIP`/
+# `<vm_name>NSG`: the app fleets (4711, 4722) add their own public port
+# with `az network nsg rule create --nsg-name <vm_name>NSG` (`o11yctl
+# fleet`) on top of the base VM. The base SSH/RDP rule
 # is its own azurerm_network_security_rule (not an inline
 # security_rule block on the NSG resource itself) specifically so that
 # those app-level rules, applied out-of-band via az cli, don't show up
@@ -136,7 +126,8 @@ resource "random_password" "windows_admin" {
   # No "#" - found live: the deploy-fleets:*/deploy-instrumentations:*
   # Windows jobs embed this password unquoted in a generated Ansible INI
   # inventory line alongside ansible_connection=winrm (see
-  # .gitlab-ci.yml's "cat > ansible/inventory/generated.ini" heredocs) -
+  # `o11yctl fleet`, go/internal/ops/fleet.go, which also rejects such a
+  # password) -
   # "#" starts a comment in Ansible's INI inventory parser, silently
   # truncating everything after it on that line whenever the randomly
   # generated password happened to contain one, dropping
@@ -199,7 +190,7 @@ resource "azurerm_windows_virtual_machine" "this" {
     publisher = var.windows_image_publisher
     offer     = var.windows_image_offer
     sku       = var.windows_image_sku
-    version   = "latest"
+    version   = var.windows_image_version
   }
 
   os_disk {

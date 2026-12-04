@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-var repo = filepath.Join("..", "..", "..")
+var root = filepath.Join("..", "..", "..")
 
 func TestRepositoryManifestsAreValid(t *testing.T) {
-	v, err := NewValidator(repo)
+	v, err := NewValidator(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := LoadAll(repo)
+	files, err := LoadAll(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestRepositoryManifestsAreValid(t *testing.T) {
 }
 
 func TestValidatorErrors(t *testing.T) {
-	v, err := NewValidator(repo)
+	v, err := NewValidator(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,5 +52,21 @@ func TestValidatorErrors(t *testing.T) {
 	}
 	if errs := v.ErrorsYAML([]byte(base + "environments: [{env: prod, size: S}]\n")); len(errs) > 0 {
 		t.Errorf("valid manifest rejected: %v", errs)
+	}
+}
+
+// A leftover .yaml manifest must stop the run, not vanish (its tenant
+// would look offboarded).
+func TestPathsRejectsYamlExtension(t *testing.T) {
+	dir := t.TempDir()
+	apps := filepath.Join(dir, "observability", "manifests", "applications")
+	if err := os.MkdirAll(apps, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(apps, "4711-shop.yaml"), []byte("x: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Paths(dir); err == nil || !strings.Contains(err.Error(), "rename to .yml") {
+		t.Fatalf("got %v", err)
 	}
 }

@@ -64,48 +64,24 @@ jobs:
     permissions:
       contents: read
     outputs:
-      aiops: ${{ steps.scope.outputs.aiops }}
-      tenants: ${{ steps.scope.outputs.tenants }}
-      stack: ${{ steps.scope.outputs.stack }}
-      infra: ${{ steps.scope.outputs.infra }}
-      fleets: ${{ steps.fleets.outputs.platform }}
+      aiops: ${{ steps.plan.outputs.aiops }}
+      tenants: ${{ steps.plan.outputs.tenants }}
+      stack: ${{ steps.plan.outputs.stack }}
+      infra: ${{ steps.plan.outputs.infra }}
+      fleets: ${{ steps.plan.outputs.fleets_platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - id: scope
+      - uses: ./.github/actions/o11yctl
+      # Safety check (confirm = "destroy"), job switches and the fleet
+      # matrix.
+      - id: plan
         env:
           SCOPE: ${{ inputs.scope }}
           CONFIRM: ${{ inputs.confirm }}
           SYSTEMS: ${{ inputs.systems }}
-        run: |
-          if [ "${CONFIRM}" != destroy ]; then
-            echo "::error::Safety check: type \"destroy\" into the confirm field to actually destroy."
-            exit 1
-          fi
-          # A partial fleet teardown before deleting the cluster/VNet would
-          # strand the remaining fleet states.
-          if [ "${SCOPE}" = everything ] && [ "${SYSTEMS}" != all ]; then
-            echo "::error::scope \"everything\" destroys all systems - leave systems at \"all\" or use scope \"fleets\"."
-            exit 1
-          fi
-          on() { [ "${SCOPE}" = everything ] || [ "${SCOPE}" = "$1" ] && echo true || echo false; }
-          {
-            echo "aiops=$(on aiops)"
-            echo "tenants=$(on tenants)"
-            echo "stack=$(on observability-stack)"
-            echo "infra=$(on infra)"
-          } | tee -a "$GITHUB_OUTPUT"
-      - id: fleets
-        env:
-          SCOPE: ${{ inputs.scope }}
-          SYSTEMS: ${{ inputs.systems }}
-        run: |
-          if [ "${SCOPE}" = everything ] || [ "${SCOPE}" = fleets ]; then
-            ci/scripts/select-systems.sh destroy "${SYSTEMS}"
-          else
-            echo "platform=[]" >> "$GITHUB_OUTPUT"
-          fi
+        run: o11yctl ci plan --workflow destroy --scope "${SCOPE}" --systems "${SYSTEMS}" --confirm "${CONFIRM}"
 
   aiops:
     name: 1 AIOps (OpenClaw)
@@ -133,12 +109,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - &o11yctl
+        uses: ./.github/actions/o11yctl
       - uses: ./.github/actions/azure-setup
-      - run: ci/scripts/platform.sh aiops destroy
+      - run: o11yctl platform aiops destroy
       - &cleanup
         name: Clean up workspace
         if: always()
-        run: ci/scripts/cleanup.sh
+        run: o11yctl ci cleanup
 
   fleets:
     name: 2 Fleet ${{ matrix.system }}
@@ -155,8 +133,11 @@ jobs:
     container: *terraform-container
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
-      - run: ci/scripts/fleet.sh "${{ matrix.system }}" destroy
+      - run: o11yctl fleet "${SYSTEM}" destroy
+        env:
+          SYSTEM: ${{ matrix.system }}
       - *cleanup
 
   tenants:
@@ -172,8 +153,9 @@ jobs:
       TF_VAR_openclaw_gateway_token: ${{ secrets.OPENCLAW_GATEWAY_TOKEN }}
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
-      - run: ci/scripts/platform.sh tenants destroy
+      - run: o11yctl platform tenants destroy
       - *cleanup
 
   observability-stack:
@@ -192,8 +174,9 @@ jobs:
       TF_VAR_openclaw_hooks_token: ${{ secrets.OPENCLAW_HOOKS_TOKEN }}
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
-      - run: ci/scripts/platform.sh observability-stack destroy
+      - run: o11yctl platform observability-stack destroy
       - *cleanup
 
   infra:
@@ -207,6 +190,7 @@ jobs:
     container: *terraform-container
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
-      - run: ci/scripts/platform.sh infra destroy
+      - run: o11yctl platform infra destroy
       - *cleanup

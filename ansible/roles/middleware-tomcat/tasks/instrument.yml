@@ -6,16 +6,16 @@
 # it sends to the Gateway over mTLS with this application's own tenant
 # certificate (role otlp_client_cert, F03/F08/F11). Never touches
 # roles/platform-linux's otelcol-contrib - see
-# instrumentation/middleware/tomcat/README.md for why that's a separate
+# observability/instrumentation/middleware/tomcat/README.md for why that's a separate
 # process. This role is the single canonical implementation -
 # see install.yml's own comment for why the hand-runnable shell-script
 # equivalent that used to sit alongside it is gone.
 #
-# traefik_otlp_ip/pyroscope_internal_ip/tenant_id/service_name/
+# otlp_mtls_ip/pyroscope_internal_ip/tenant_id/service_name/
 # service_namespace/deployment_environment/app_owner/app_cost_center/
 # app_size_class are passed in via -e by the
 # instrumentation-4711-mitarbeiterverzeichnis CI job - see
-# instrumentation/middleware/tomcat/collector-config.yaml's own header
+# observability/instrumentation/middleware/tomcat/collector-config.yml's own header
 # for what each one is (pyroscope_internal_ip is the one exception,
 # not shared with that file - see tomcat.service.j2's own comment).
 
@@ -75,7 +75,7 @@
 
 - name: Redeploy Tomcat systemd service with the OTel agent attached
   ansible.builtin.template:
-    src: "{{ role_path }}/../../../instrumentation/middleware/tomcat/tomcat.service.j2"
+    src: "{{ role_path }}/../../../observability/instrumentation/middleware/tomcat/tomcat.service.j2"
     dest: /etc/systemd/system/tomcat.service
     owner: root
     group: root
@@ -100,29 +100,43 @@
     port: 8080
     timeout: 30
 
-- name: Deploy the traffic generator script
-  ansible.builtin.copy:
-    src: tomcat-traffic-generator.sh
-    dest: /usr/local/bin/tomcat-traffic-generator.sh
-    owner: root
-    group: root
-    mode: "0755"
+# Earlier versions ran a looping shell script as a service: stop it
+# before its unit is replaced, and remove the script.
+- name: Stop the traffic generator before its unit changes
+  ansible.builtin.systemd:
+    name: tomcat-traffic-generator.service
+    state: stopped
+  failed_when: false
 
-- name: Deploy the traffic generator systemd service
+- name: Remove the old traffic generator script
+  ansible.builtin.file:
+    path: /usr/local/bin/tomcat-traffic-generator.sh
+    state: absent
+
+- name: Deploy the traffic generator systemd units (service + timer)
   ansible.builtin.copy:
-    src: tomcat-traffic-generator.service
-    dest: /etc/systemd/system/tomcat-traffic-generator.service
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
     owner: root
     group: root
     mode: "0644"
+  loop:
+    - tomcat-traffic-generator.service
+    - tomcat-traffic-generator.timer
 
 - name: Reload systemd
   ansible.builtin.systemd:
     daemon_reload: true
 
-- name: Enable and start the traffic generator
+- name: Disable the old looping service (now started by the timer)
   ansible.builtin.systemd:
-    name: tomcat-traffic-generator
+    name: tomcat-traffic-generator.service
+    enabled: false
+  failed_when: false
+
+- name: Enable and start the traffic generator timer
+  ansible.builtin.systemd:
+    name: tomcat-traffic-generator.timer
     enabled: true
     state: started
 
@@ -157,7 +171,7 @@
   # roles/platform-linux - just a second config + systemd unit, not a
   # second package install.
   ansible.builtin.template:
-    src: "{{ role_path }}/../../../instrumentation/middleware/tomcat/collector-config.yaml"
+    src: "{{ role_path }}/../../../observability/instrumentation/middleware/tomcat/collector-config.yml"
     dest: /etc/otelcol-tomcat/config.yaml
     owner: root
     group: root

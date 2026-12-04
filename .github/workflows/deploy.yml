@@ -65,75 +65,46 @@ jobs:
     permissions:
       contents: read
     outputs:
-      infra: ${{ steps.scope.outputs.infra }}
-      stack: ${{ steps.scope.outputs.stack }}
-      tenants: ${{ steps.scope.outputs.tenants }}
-      aiops: ${{ steps.scope.outputs.aiops }}
-      fleets_platform: ${{ steps.fleets.outputs.platform }}
-      fleets_apps: ${{ steps.fleets.outputs.apps }}
-      instr_platform: ${{ steps.instr.outputs.platform }}
-      instr_apps: ${{ steps.instr.outputs.apps }}
-      commit_order: ${{ steps.order.outputs.commit_order }}
+      infra: ${{ steps.plan.outputs.infra }}
+      stack: ${{ steps.plan.outputs.stack }}
+      tenants: ${{ steps.plan.outputs.tenants }}
+      aiops: ${{ steps.plan.outputs.aiops }}
+      fleets_platform: ${{ steps.plan.outputs.fleets_platform }}
+      fleets_apps: ${{ steps.plan.outputs.fleets_apps }}
+      instr_platform: ${{ steps.plan.outputs.instr_platform }}
+      instr_apps: ${{ steps.plan.outputs.instr_apps }}
+      commit_order: ${{ steps.plan.outputs.commit_order }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Newest-wins guard of the tenants rollout: position of this commit
-      # in main's first-parent history (the CI images have no git).
-      - id: order
-        run: echo "commit_order=$(git rev-list --count --first-parent HEAD)" | tee -a "$GITHUB_OUTPUT"
-      - id: scope
+      - uses: ./.github/actions/o11yctl
+      # Job switches, fleet matrices and the newest-wins position of this
+      # commit (first-parent count of main) for the tenants rollout.
+      - id: plan
         env:
           SCOPE: ${{ inputs.scope }}
+          SYSTEMS: ${{ inputs.systems }}
           PLAN_ONLY: ${{ inputs.plan_only }}
-        run: |
-          case "${SCOPE}:${PLAN_ONLY}" in
-            everything:true|tenants:true|fleets:true|instrumentations:true)
-              echo "::error::plan_only works for infra, observability-stack and aiops only"; exit 1 ;;
-          esac
-          on() { [ "${SCOPE}" = everything ] || [ "${SCOPE}" = "$1" ] && echo true || echo false; }
-          {
-            echo "infra=$(on infra)"
-            echo "stack=$(on observability-stack)"
-            echo "tenants=$(on tenants)"
-            echo "aiops=$(on aiops)"
-          } | tee -a "$GITHUB_OUTPUT"
+        run: o11yctl ci plan --workflow deploy --scope "${SCOPE}" --systems "${SYSTEMS}" --plan-only="${PLAN_ONLY}"
       # Like the Tenants workflow (GitLab tenants:apply): only roll out a
       # revision whose generated files match its manifests.
-      - if: steps.scope.outputs.tenants == 'true'
-        uses: ./.github/actions/o11yctl
-      - if: steps.scope.outputs.tenants == 'true'
+      - if: steps.plan.outputs.tenants == 'true'
         run: o11yctl provision --check
-      - id: fleets
-        env:
-          SCOPE: ${{ inputs.scope }}
-          SYSTEMS: ${{ inputs.systems }}
-        run: |
-          if [ "${SCOPE}" = everything ] || [ "${SCOPE}" = fleets ]; then
-            ci/scripts/select-systems.sh provision "${SYSTEMS}"
-          else
-            echo "platform=[]" >> "$GITHUB_OUTPUT"; echo "apps=[]" >> "$GITHUB_OUTPUT"
-          fi
-      - id: instr
-        env:
-          SCOPE: ${{ inputs.scope }}
-          SYSTEMS: ${{ inputs.systems }}
-        run: |
-          if [ "${SCOPE}" = everything ] || [ "${SCOPE}" = instrumentations ]; then
-            ci/scripts/select-systems.sh instrument "${SYSTEMS}"
-          else
-            echo "platform=[]" >> "$GITHUB_OUTPUT"; echo "apps=[]" >> "$GITHUB_OUTPUT"
-          fi
 
-  # The o11yctl image of the in-cluster CronJobs, built from this commit's
-  # go/ (tag = source hash, ci/scripts/o11yctl-image.sh) on every run -
-  # never an existing tag reused without knowing who pushed it. Only
-  # from main, like everything bound to the demo environment.
+  # The o11yctl image of the in-cluster CronJobs and the 4015 workload,
+  # built from this commit's go/ (tag = source hash, o11yctl ci
+  # image-tag) on every run deploying the stack or 4015 - never an
+  # existing tag reused without knowing who pushed it. Only from main,
+  # like everything bound to the demo environment.
   o11yctl-image:
     name: o11yctl image
     needs: setup
-    if: needs.setup.outputs.stack == 'true' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && (needs.setup.outputs.stack == 'true'
+      || contains(needs.setup.outputs.fleets_platform, '4015-filestorage')
+      || contains(needs.setup.outputs.instr_platform, '4015-filestorage'))
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -142,17 +113,16 @@ jobs:
       id-token: write
       attestations: write
     outputs:
-      image: ${{ steps.ref.outputs.image }}
+      image: ${{ steps.name.outputs.ref }}@${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/o11yctl
       - id: name
         env:
           OVERRIDE: ${{ vars.O11YCTL_IMAGE }}
-        run: |
-          echo "name=${OVERRIDE:-ghcr.io/${GITHUB_REPOSITORY,,}/o11yctl}" >> "$GITHUB_OUTPUT"
-          echo "tag=$(ci/scripts/o11yctl-image.sh)" >> "$GITHUB_OUTPUT"
+        run: o11yctl ci image-ref --image o11yctl --override "${OVERRIDE}" --source-tag
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
@@ -164,7 +134,7 @@ jobs:
         with:
           context: go
           push: true
-          tags: ${{ steps.name.outputs.name }}:${{ steps.name.outputs.tag }}
+          tags: ${{ steps.name.outputs.ref }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -177,11 +147,6 @@ jobs:
           subject-name: ${{ steps.name.outputs.name }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
-      - id: ref
-        env:
-          IMAGE: ${{ steps.name.outputs.name }}:${{ steps.name.outputs.tag }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: echo "image=${IMAGE}@${DIGEST}" | tee -a "$GITHUB_OUTPUT"
 
   infra:
     name: 1 Infra (AKS + network)
@@ -204,12 +169,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - &o11yctl
+        uses: ./.github/actions/o11yctl
       - uses: ./.github/actions/azure-setup
-      - run: ci/scripts/platform.sh infra "${{ inputs.plan_only && 'plan' || 'apply' }}"
+      - run: o11yctl platform infra "${ACTION}"
+        env: &action
+          ACTION: ${{ inputs.plan_only && 'plan' || 'apply' }}
       - &cleanup
         name: Clean up workspace
         if: always()
-        run: ci/scripts/cleanup.sh
+        run: o11yctl ci cleanup
 
   observability-stack:
     name: 2 Observability stack
@@ -230,10 +199,12 @@ jobs:
       TF_VAR_o11yctl_image: ${{ needs.o11yctl-image.outputs.image }}
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
-      - run: ci/scripts/platform.sh observability-stack "${{ inputs.plan_only && 'plan' || 'apply' }}"
+      - run: o11yctl platform observability-stack "${ACTION}"
+        env: *action
       - *cleanup
 
   tenants:
@@ -251,16 +222,16 @@ jobs:
       PROVISIONED_ORDER: ${{ needs.setup.outputs.commit_order }}
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
-      - uses: ./.github/actions/o11yctl
-      - run: ci/scripts/tenants-rollout.sh
+      - run: o11yctl tenants rollout
       - *cleanup
 
   fleets-platform:
     name: 4 Fleet ${{ matrix.system }}
-    needs: [setup, tenants]
+    needs: [setup, tenants, o11yctl-image]
     if: ${{ !cancelled() && !failure() && needs.setup.outputs.fleets_platform != '[]' }}
     strategy:
       fail-fast: false
@@ -275,13 +246,19 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    env: &fleet-env
+      # 4015's workload runs on the o11yctl image.
+      TF_VAR_o11yctl_image: ${{ needs.o11yctl-image.outputs.image }}
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           # Terraform-only systems need no kubectl (as in GitLab)
           kubeconfig: ${{ matrix.image != 'terraform' }}
-      - run: ci/scripts/fleet.sh "${{ matrix.system }}" provision
+      - run: o11yctl fleet "${SYSTEM}" provision
+        env: &system
+          SYSTEM: ${{ matrix.system }}
       - *cleanup
 
   fleets-apps:
@@ -299,16 +276,18 @@ jobs:
     container: *matrix-container
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           # Terraform-only systems need no kubectl (as in GitLab)
           kubeconfig: ${{ matrix.image != 'terraform' }}
-      - run: ci/scripts/fleet.sh "${{ matrix.system }}" provision
+      - run: o11yctl fleet "${SYSTEM}" provision
+        env: *system
       - *cleanup
 
   instrument-platform:
     name: 6 Instrument ${{ matrix.system }}
-    needs: [setup, fleets-apps]
+    needs: [setup, fleets-apps, o11yctl-image]
     if: ${{ !cancelled() && !failure() && needs.setup.outputs.instr_platform != '[]' }}
     strategy:
       fail-fast: false
@@ -319,13 +298,16 @@ jobs:
     environment: *environment
     permissions: *permissions
     container: *matrix-container
+    env: *fleet-env
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           # Terraform-only systems need no kubectl (as in GitLab)
           kubeconfig: ${{ matrix.image != 'terraform' }}
-      - run: ci/scripts/fleet.sh "${{ matrix.system }}" instrument
+      - run: o11yctl fleet "${SYSTEM}" instrument
+        env: *system
       - *cleanup
 
   instrument-apps:
@@ -343,11 +325,13 @@ jobs:
     container: *matrix-container
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           # Terraform-only systems need no kubectl (as in GitLab)
           kubeconfig: ${{ matrix.image != 'terraform' }}
-      - run: ci/scripts/fleet.sh "${{ matrix.system }}" instrument
+      - run: o11yctl fleet "${SYSTEM}" instrument
+        env: *system
       - *cleanup
 
   aiops:
@@ -370,8 +354,10 @@ jobs:
       OPERATOR_NAME: ${{ vars.OPERATOR_NAME || secrets.OPERATOR_NAME }}
     steps:
       - *checkout
+      - *o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
-      - run: ci/scripts/platform.sh aiops "${{ inputs.plan_only && 'plan' || 'apply' }}"
+      - run: o11yctl platform aiops "${ACTION}"
+        env: *action
       - *cleanup

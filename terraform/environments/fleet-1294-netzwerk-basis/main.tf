@@ -1,10 +1,7 @@
-# Terraform-managed replacement for scripts/fleet-1294-netzwerk-basis.sh /
-# instrumentation-1294-netzwerk-basis.sh / destroy-fleet-1294-netzwerk-basis.sh -
-# IaC Roadmap milestone "Terraform for the Kubernetes-native demo apps".
-# SNMP simulator (a real snmpd, its config inlined in the "snmpd"
+# Fleet 1294 (Netzwerk Basis): SNMP simulator (a real snmpd, its config inlined in the "snmpd"
 # container's command below, queried over real SNMP by the snmp
-# receiver in instrumentation/platforms/1294-netzwerk-basis/*.yaml - unlike
-# fleet-4015-filestorage's workload.py, nothing here fabricates
+# receiver in observability/instrumentation/platforms/1294-netzwerk-basis/*.yml - unlike
+# fleet-4015-filestorage's synthetic workload, nothing here fabricates
 # metrics directly; only the fact that this snmpd runs in a container
 # instead of on a real switch is simulated) + its dedicated OTel
 # collector sidecar.
@@ -31,13 +28,13 @@ resource "kubernetes_config_map_v1" "snmp_collector_config" {
     namespace = kubernetes_namespace_v1.netzwerk_demo.metadata[0].name
   }
 
-  # Two variants of instrumentation/platforms/1294-netzwerk-basis/*.yaml,
+  # Two variants of observability/instrumentation/platforms/1294-netzwerk-basis/*.yml,
   # kept as separate files (not inlined) so they stay the canonical
   # reference for anyone reading the collector config directly - see
   # each file's own header comment for what the bare vs. instrumented
   # variant does.
   data = {
-    "config.yaml" = var.instrument ? file("${path.module}/../../../instrumentation/platforms/1294-netzwerk-basis/config.yaml") : file("${path.module}/../../../instrumentation/platforms/1294-netzwerk-basis/config-bare.yaml")
+    "config.yaml" = var.instrument ? file("${path.module}/../../../observability/instrumentation/platforms/1294-netzwerk-basis/config.yml") : file("${path.module}/../../../observability/instrumentation/platforms/1294-netzwerk-basis/config-bare.yml")
   }
 }
 

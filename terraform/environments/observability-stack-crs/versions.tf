@@ -60,10 +60,10 @@ provider "azurerm" {
 # versions.tf for why (no azure_active_directory_role_based_access_control
 # block on this cluster, so local-account kube_config credentials work).
 # This module's kubernetes_manifest resources need the CRDs that module
-# installs (OTel Operator, cert-manager, Traefik Helm releases) to already
+# installs (OTel Operator, cert-manager, Envoy Gateway Helm releases) to already
 # exist in the live cluster before this one can be planned - hence the
 # split into two states, applied in sequence. See its own README section
-# and .gitlab-ci.yml for the apply order.
+# and ci/gitlab/gitlab-ci.yml for the apply order.
 provider "kubernetes" {
   host                   = data.azurerm_kubernetes_cluster.main.kube_config.0.host
   client_certificate     = base64decode(data.azurerm_kubernetes_cluster.main.kube_config.0.client_certificate)

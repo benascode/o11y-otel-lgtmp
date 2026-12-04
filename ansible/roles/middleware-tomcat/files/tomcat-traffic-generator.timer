@@ -1,0 +1,10 @@
+[Unit]
+Description=Traffic generator for the Tomcat demo app, every 3 seconds
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=3s
+AccuracySec=500ms
+
+[Install]
+WantedBy=timers.target

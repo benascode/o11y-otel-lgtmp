@@ -69,7 +69,7 @@
   every Grafana bump that the current reload succeeded: the Grafana log
   shows `finished to provision alerting` and the active policy root is
   `no-delivery` (rules persisted from before can still be listed after
-  a failed reload). Changes under `alerting/` roll out by starting the
+  a failed reload). Changes under `observability/alerting/` roll out by starting the
   Tenants workflow by hand.
 - **The Linkerd mesh rollout failed with `failed calling webhook
   "prepare-downscale-observability.grafana.com" ... no endpoints available
@@ -99,7 +99,7 @@
   metrics export hit `DeadlineExceeded` and tenant 1286's metrics
   dashboards went empty until `otelcol-contrib` was restarted. Fixed
   with gRPC keepalive on the VMs' `otlp/host` exporter
-  (`instrumentation/platforms/{1286-linux,1229-windows}-basis/config.yaml`)
+  (`observability/instrumentation/platforms/{1286-linux,1229-windows}-basis/config.yml`)
   and a matching keepalive enforcement policy on the Gateway's tenant
   receivers (`go/internal/provision`). Takes effect on a VM once its
   config is rolled out again by the platform pipeline.
@@ -116,7 +116,7 @@
   onboarding flow end to end. Fixed by having `tenants:apply` upload
   its generated files as a short-lived `artifacts:` block and
   `tenants:rollout` pull them via `needs:` plus a rule matching
-  `tenants:apply`'s own `changes: manifests/**/*` condition exactly -
+  `tenants:apply`'s own `changes: observability/manifests/**/*` condition exactly -
   both jobs now get created together, in the same pipeline, whenever a
   manifest change lands on `main`. No trigger-token/pipeline-variable
   path involved (still the same security property as before). The
@@ -147,10 +147,10 @@
   reasoning as `tenants:rollout`'s own bot-check - without it this
   would also hide destroy on a `web` "complete start" pipeline any time
   `main`'s tip happens to still be the bot's last commit), and any push
-  touching `manifests/**/*`. A genuine human/infra push untouched by
+  touching `observability/manifests/**/*`. A genuine human/infra push untouched by
   either falls through to the unchanged catch-all. (The bot-author
   exclusion was removed again once the bot push itself was gone - only
-  the `manifests/**/*` one remains.)
+  the `observability/manifests/**/*` one remains.)
 - **`validate:manifests`/`validate:yaml` didn't run on the trigger
   pipeline that opens an onboarding/update/offboarding MR** - only on
   `push`/`web`, so the very first pipeline a self-service request goes
@@ -175,7 +175,7 @@
   pre-existing, documented exception to the naming convention -
   GitLab's own requirement, not a style choice).
 - **`validate:yaml` had the same class of gap a third time** - its
-  directory list (`helm/ kubernetes/ instrumentation/ ansible/ manifests/`)
+  directory list (`platform/helm/ kubernetes/ observability/instrumentation/ ansible/ observability/manifests/`)
   missed `examples/*.yaml` entirely (6 files, all genuinely missing
   `---` once actually checked) and, less obviously, `.gitlab-ci.yml`
   itself - which turned up a real finding too (also missing `---`).
@@ -186,30 +186,7 @@
   self-service demo, not permanent repo content worth linting. That
   directory (and the `ignore:` entry for it) was later removed
   entirely once every staged system had been restored into
-  `manifests/` for real.
-- **`validate:shell`'s `shellcheck examples/tomcat-demo-app/*.sh` had
-  the same class of gap as `validate:python`'s own `scripts/*.py`-only
-  glob (see below)** - found by asking the same "does this really check
-  the whole repo?" question a second time. Missed
-  `terraform/environments/demo/init.sh` and
-  `ansible/roles/middleware-tomcat/files/tomcat-traffic-generator.sh`
-  entirely, in any pipeline, ever - both passed cleanly once actually
-  checked (no hidden finding this time, unlike the Python one). Fixed
-  with `find . -name "*.sh" -not -path "./.git/*" -exec shellcheck {}
-  +` instead of the directory-scoped glob, plus widened `changes:`
-  filters to `**/*.sh`.
-- **`validate:python`'s `ruff check scripts/*.py` only ever covered
-  `scripts/` itself** - a non-recursive, single-directory glob, so
-  `instrumentation/platforms/object-storage/workload.py` (the only
-  other `.py` file in this repo) silently never got linted, in any
-  pipeline, ever - found
-  live only by asking whether the job really checks "every Python
-  script in the repo" and then actually checking. Turned up one real,
-  previously-invisible finding once run against it: `EXE001` (a shebang
-  present on a file that isn't executable). Fixed both: `chmod +x` on
-  the file, and `ruff check .` (whole repo) instead of the
-  `scripts/`-only glob, so a future `.py` file anywhere else can't slip
-  through the same way again.
+  `observability/manifests/` for real.
 - **"Ansible is being run in a world writable directory... ignoring it
   as an ansible.cfg source"** - GitLab's docker executor checks out the
   repo world-writable, so Ansible (a security check on its own side,
@@ -299,12 +276,12 @@
   workflow that actually opens an MR touching `terraform/` at all -
   infra changes are always committed straight to `main` by hand, and
   the only MRs ever generated here are onboarding/offboarding ones,
-  which only ever touch `manifests/`. So the `merge_request_event` rule
+  which only ever touch `observability/manifests/`. So the `merge_request_event` rule
   served no real purpose in the first place - removed entirely, rather
   than filtered, once that became clear. `validate:*`'s own
   `merge_request_event` rules don't have this credential problem
   (nothing they run needs Azure access) - but on reflection, given this
-  repo's only real MR workflow is onboarding/offboarding (manifests/
+  repo's only real MR workflow is onboarding/offboarding (observability/manifests/
   only), running all five unconditionally meant three of them
   (`validate:shell`/`python`/`ansible`) were guaranteed no-ops on every
   single MR. Scoped those with the same `changes:` filter their push
@@ -318,7 +295,7 @@
   rule** - a real privilege-escalation bug, worse than the one already
   documented below: unlike that one (which at least required a caller
   to know/guess a marker variable name), this rule needed nothing but
-  the already-public trigger token `form/index.html` embeds - **any**
+  the already-public trigger token `observability/onboarding-form/index.html` embeds - **any**
   trigger-API call against this project, including every single
   legitimate onboarding/offboarding form submission, auto-ran a full
   `terraform apply` against the live observability stack, no review, no
@@ -374,7 +351,7 @@
   submitting the onboarding form (a `trigger`-sourced pipeline, no
   actual push) made every single `changes:`-gated job across the
   *entire* pipeline appear, including all of `validate:*` and (harmless
-  here, since nothing in `manifests/` had actually changed)
+  here, since nothing in `observability/manifests/` had actually changed)
   `tenants:apply` - not just the intended `tenants:create-mr`.
   Fixed by adding `$CI_PIPELINE_SOURCE == "push"` to every
   `changes:`-gated rule's own `if:`, so it only applies to pipelines
@@ -396,7 +373,7 @@
   `tenants:offboarding-mr`, both of which just open an MR that
   still needs human review. A required one-time setup step, now part
   of [Processes](self-service.md#processes)'s manual GitLab setup.
-- **`form/index.html`'s error handler concatenated GitLab's JSON error
+- **`observability/onboarding-form/index.html`'s error handler concatenated GitLab's JSON error
   `message` field directly into HTML without checking its type** -
   GitLab sometimes returns a *nested object* for `message` (like the
   pipeline-variables error above), not a plain string; string-
@@ -458,7 +435,7 @@
   `tenants:rollout`'s `rules:` checked to auto-run the actual rollout.
   This looked reasonably scoped (only `tenants:apply` was expected to
   ever set that variable) but wasn't: the *same* trigger token
-  `form/index.html` embeds client-side for the self-service form -
+  `observability/onboarding-form/index.html` embeds client-side for the self-service form -
   necessarily public, readable in the page source, the same exposure
   model as a Stripe publishable key - is valid for starting *any*
   pipeline on this project with *any* variables, not just the ones a
@@ -487,7 +464,7 @@
   one.
 - **Dashboard files never got cleaned up when a manifest disappeared**,
   unlike datasources - found live while manually staging all 14
-  manifests out of `manifests/{platforms,applications}/` to reset the
+  manifests out of `observability/manifests/{platforms,applications}/` to reset the
   repo to a "nothing onboarded" state for an E2E demo, worked around by
   hand with `git rm` at the time. Root cause: `go/internal/provision`'s
   `regenerate_dashboards()` only ever adds/updates
@@ -500,7 +477,7 @@
   deletions on its own, so the actual fix for dashboards is simpler,
   just delete the file. Fixed via a new `cleanup_orphaned_dashboards()`
   in `go/internal/provision`, called from `main()` right after
-  `regenerate_dashboards()`: for each `dashboards/{prod,eng,at}/`,
+  `regenerate_dashboards()`: for each `observability/dashboards/{prod,eng,at}/`,
   match each file's leading `<system_id>-` (its filenames are always
   `<system_id>-<slug>.json`, written by `go/internal/dashboard`)
   against the System IDs of currently-manifested tenants for that
@@ -587,16 +564,21 @@
   decode and finally destroy the orphaned entry - removable once
   `terraform state list` confirms it's actually gone.
 
-- **`grafana.sre.example.com` can serve Traefik's own default self-signed
-  cert ("TRAEFIK DEFAULT CERT") instead of a real one** - not a config
+- **`grafana.sre.example.com` can fail the TLS handshake instead of
+  serving a real certificate** - not a config
   bug, but Let's Encrypt's **production rate limit**: max 5 certificates
   per exact hostname per 168h. This repo's destroy/rebuild testing
   cycle requests a fresh cert for the same hostname every time, so
   repeated same-day rebuilds can exhaust that quota - when it does,
   `cert-manager`'s `Certificate` order errors out (`429 ... too many
   certificates (5) already issued for this exact set of identifiers`),
-  `grafana-tls-secret` never gets created, and Traefik falls back to
-  its built-in default cert for any host with no matching TLS secret.
+  the secret never gets created, and the Gateway's HTTPS listener has no
+  certificate to present (with Traefik, the predecessor, a built-in
+  self-signed default cert showed up instead). Since the switch to one
+  wildcard certificate (`platform/gateway/wildcard-cert.yml`) the limit
+  applies to that one identifier set: five fresh rebuilds within 168h
+  exhaust it, and then all four hosts lose HTTPS together. For repeated
+  rebuild tests, point the issuer at the staging endpoint (below).
   Self-resolves once the 168h window rolls forward (the error message
   itself states the exact retry time) - `cert-manager` retries
   automatically, no action needed. For a same-day fix, temporarily
@@ -625,11 +607,11 @@
   failing 1286-prod batch created backpressure that also delayed/
   dropped 1295-prod's (unrelated) JVM metrics riding along from the
   same VM. Fixed by removing the `processes` scraper from the Linux
-  platform template (now `instrumentation/platforms/1286-linux-basis/config.yaml`, was
+  platform template (now `observability/instrumentation/platforms/1286-linux-basis/config.yml`, was
   `clients/otel-collector-linux-rocky.yaml` at the time - renamed
   twice since, first splitting platform vs. middleware templates into
   their own directories, then folding `clients/` into
-  `instrumentation/`) entirely (unbounded, unused cardinality - see
+  `observability/instrumentation/`) entirely (unbounded, unused cardinality - see
   that file's own comment) - confirmed live:
   after restarting `otelcol-contrib` on the VM to pick up the new
   config, the gateway's 429s stopped within about a minute. Metrics
@@ -669,7 +651,7 @@
   the old one until the new one is ready, so neither ever happens.
   `kubectl get pods` showed the new pod stuck at `Init:0/1` with a
   `FailedAttachVolume` / `Multi-Attach error` event indefinitely. Fixed
-  with `deploymentStrategy.type: Recreate` in `grafana-values.yaml`
+  with `deploymentStrategy.type: Recreate` in `grafana-values.yml`
   (kills the old pod first, no PVC contention) - would have hit on any
   future change to Grafana's pod template, not just this one, so worth
   keeping even though this specific upgrade is done.
@@ -735,7 +717,7 @@
   before/after evidence.
 - **Every application's container logs landed under the platform's own
   tenant (4087-prod), not their own**: the DaemonSet agent
-  (`instrumentation/platforms/4087-container-platform/config.yaml`) reads every pod's
+  (`observability/instrumentation/platforms/4087-container-platform/config.yml`) reads every pod's
   container logs on the node it runs on via `filelog`, and its single
   `otlp/gateway` exporter has one fixed `tenant_id: "4087-prod"` header
   - correct for the agent's own host/kubelet metrics (it does serve the
@@ -772,7 +754,7 @@
   of the app, without needing its own dedicated table entry.
 - **Loki `deploymentMode: Distributed` validation error**: `backend`,
   `read`, `write` must be explicitly set to `replicas: 0` - already
-  included in `helm/values/loki-values.yaml`.
+  included in `platform/helm/loki-values.yml`.
 - **Mimir Helm upgrade conflict on webhooks**: repeated installs can
   collide with stale webhook configs -
   `terraform/environments/observability-stack/main.tf`'s
@@ -784,7 +766,7 @@
   isn't assumed to be present yet at the time the operator is installed
   ([B2](setup.md#b2-lgtmp-stack--otel-collectors)) - independent of
   cert-manager being used for Grafana in
-  [B3](setup.md#b3-install-traefik--cert-manager)-[B5](setup.md#b5-grafana-ingress--datasources).
+  [B3](setup.md#b3-install-envoy-gateway--cert-manager)-[B5](setup.md#b5-grafana-ingress--datasources).
 - **The `loki` exporter no longer exists**: newer Collector Contrib
   builds use `otlphttp` against Loki's native OTLP endpoint
   (`/otlp/v1/logs`) instead of a dedicated `loki` exporter.
@@ -806,14 +788,14 @@
   ingester ring by default, which doesn't fit a single-replica demo. Fix:
   set
   `tempo.structuredConfig.ingester.lifecycler.ring.replication_factor: 1`
-  in `helm/values/tempo-values.yaml` (NOT as the top-level
+  in `platform/helm/tempo-values.yml` (NOT as the top-level
   `replicationFactor` - the chart ignores that path).
 - **OTel demo chart: naming collisions on Grafana/Prometheus/Jaeger**:
   the `opentelemetry-demo` chart bundles its own subcharts for Grafana,
   Prometheus, Jaeger, OpenSearch, which collide with the existing stack.
   Fix: `grafana.enabled=false`, `prometheus.enabled=false`,
   `jaeger.enabled=false`, `opensearch.enabled=false` in
-  `helm/values/otel-demo-values.yaml`.
+  `platform/helm/otel-demo-values.yml`.
 - **OTel demo chart: patching the bundled collector's pipeline is a
   dead end** - the chart bundles its own `opentelemetry-collector`
   subchart, and two things go wrong trying to keep it and redirect its
@@ -825,20 +807,20 @@
   "references processor X which is not configured". Both go away by
   disabling the bundled collector entirely instead
   (`opentelemetry-collector.enabled: false` in
-  `helm/values/otel-demo-values.yaml`) and redirecting each already
+  `platform/helm/otel-demo-values.yml`) and redirecting each already
   OTel-SDK-instrumented microservice straight at the gateway with a
   single `OTEL_COLLECTOR_NAME` `envOverrides` entry in
-  `instrumentation/applications/4720-otel-astronomy-shop/values-instrument.yaml`
+  `observability/instrumentation/applications/4720-otel-astronomy-shop/values-instrument.yml`
   - every service already builds its OTLP endpoint from that one
   variable, so no per-service `--set` and no custom pipeline is needed
   at all.
 - **Hand-maintained "reference" copies silently drift from what's
   actually live**: found repeatedly while collapsing instrumentation
-  config duplication onto a single source under `instrumentation/`.
+  config duplication onto a single source under `observability/instrumentation/`.
   `ansible/roles/{platform-linux,platform-windows}/templates/*.j2`
   never received this schema's new resource attributes even after
-  `schema/core.yaml` was adopted - only the separate
-  `instrumentation/platforms/{linux,windows}/config.yaml` "reference"
+  `schema/core.yml` was adopted - only the separate
+  `observability/instrumentation/platforms/{linux,windows}/config.yaml` "reference"
   got them, since nothing kept the two in sync.
   `ansible/roles/middleware-tomcat/templates/tomcat.service.j2` had a
   live, running bug from the same cause:
@@ -853,7 +835,7 @@
   reference nobody re-derives from is a reference that silently stops
   being one. Fix, applied repo-wide: collapse every such pair into one
   canonical file that's also what actually gets deployed live -
-  Ansible/Terraform reference `instrumentation/`'s files directly
+  Ansible/Terraform reference `observability/instrumentation/`'s files directly
   (`{{ role_path }}`/`file()`) instead of keeping a role-local or
   example-local mirror; `setup-tomcat.sh`/`instrument-tomcat.sh` were
   deleted outright rather than fixed, since
@@ -865,7 +847,7 @@
   processor, the `prometheusremotewrite` exporter produces no
   `job`/`instance` labels for host metrics - leaving dashboard variables
   (templated on those labels) empty, even though the raw data arrives in
-  Mimir. Fix in `instrumentation/platforms/4087-container-platform/config.yaml`: add
+  Mimir. Fix in `observability/instrumentation/platforms/4087-container-platform/config.yml`: add
   `service.namespace`/`service.name` in the `resource` processor; do NOT
   apply `resourcedetection` to the metrics pipeline on the gateway
   (otherwise it overwrites the host attributes set by the agent with the
@@ -875,12 +857,12 @@
   `localhost`/the cluster-internal address internally for links, sharing,
   OAuth callbacks etc., even though it's reachable externally via TLS
   ingress. The values file
-  [`helm/values/grafana-values.yaml`](../helm/values/grafana-values.yaml),
+  [`platform/helm/grafana-values.yml`](../platform/helm/grafana-values.yml),
   used in [B5](setup.md#b5-grafana-ingress--datasources), sets this
   correctly.
 - **Linux agent (systemd) crashes with "error creating AttrProc"**:
   systemd services don't automatically inherit shell environment
-  variables - `${env:HOSTNAME}` in `instrumentation/platforms/1286-linux-basis/config.yaml`
+  variables - `${env:HOSTNAME}` in `observability/instrumentation/platforms/1286-linux-basis/config.yml`
   stays empty without an explicit systemd override. Fix: set
   `Environment=HOSTNAME=%H` via `systemctl edit`/a drop-in file, then
   `daemon-reload` and restart.
@@ -901,7 +883,7 @@
   - `kubernetes_manifest` (`observability-stack-crs`, applying the
   collector CRs) has no equivalent built-in retry, but in practice the
   gap this raced against is now much wider: the operator install is
-  followed by grafana/traefik/cert-manager finishing their own installs
+  followed by grafana/envoy-gateway/cert-manager finishing their own installs
   in the same `observability-stack` apply, then a second, separate
   `terraform init`/`apply` for `observability-stack-crs` - real elapsed
   time the single-pass shell script never had. If it recurs anyway,
@@ -996,7 +978,7 @@
   `ClusterRoleBinding` granting `nodes/stats: get` to
   `otel-agent-collector`.
 - **Container log parser set to `format: crio`, but AKS runs containerd**:
-  `instrumentation/platforms/4087-container-platform/config.yaml`'s `filelog` receiver
+  `observability/instrumentation/platforms/4087-container-platform/config.yml`'s `filelog` receiver
   used the `container` operator with `format: crio`, which fails to parse
   almost every log line on a containerd node ("regex pattern does not
   match"). Combined with the RBAC issue above, this meant cluster logs
@@ -1025,7 +1007,7 @@
   collector logs). Two fixes:
   - Raised `limits_config.ingestion_rate_mb`/`ingestion_burst_size_mb`
     and `server.grpc_server_max_recv_msg_size` in
-    `helm/values/loki-values.yaml`, so a burst doesn't get rate-limited
+    `platform/helm/loki-values.yml`, so a burst doesn't get rate-limited
     in the first place.
   - Added a `file_storage` extension to `otel-agent-daemonset.yaml`
     (`filelog.storage: file_storage`) backed by a per-node `hostPath`
@@ -1044,7 +1026,7 @@
   different availability zones"`, referencing stale pod IPs) that
   needed a manual `kubectl rollout restart deployment/loki-distributor`
   to clear once - **root cause found and fixed** in a later pass:
-  `helm/values/loki-values.yaml` sets `commonConfig.replication_factor:
+  `platform/helm/loki-values.yml` sets `commonConfig.replication_factor:
   1` (deliberately minimal for a demo), but the `grafana/loki`
   distributed chart's `ingester.zoneAwareReplication.enabled` defaults
   to `true` regardless - creating 3 separate `zone-a`/`zone-b`/`zone-c`
@@ -1131,7 +1113,7 @@
   - **"RPC server/client" / "HTTP server/client" panels**: the collector
     only emits its own gRPC/HTTP receiver-handling metrics at
     `service.telemetry.metrics.level: detailed` (now set on the gateway
-    in `otel-gateway-collector.yaml`). The resulting metric names don't
+    in `otel-gateway-collector.yml`). The resulting metric names don't
     match what the dashboard's `${prefix}rpc_server_duration_bucket`
     pattern expects, though - the underlying OTel RPC semantic convention
     was renamed (`rpc.server.duration` → `rpc.server.call.duration`,
@@ -1174,7 +1156,7 @@
   than pick a generous placeholder nobody could verify against), not a
   bug. Resolved by bumping `9001-aks-cluster.yaml` to size `L` (in the
   separate onboarding repo, at the time) and regenerating the override in
-  `helm/values/mimir-values.yaml`/`loki-values.yaml` to match (`o11yctl
+  `platform/helm/mimir-values.yml`/`loki-values.yml` to match (`o11yctl
   budget --app 9001 --env prod --size L`)
   - confirmed the discard counter stopped climbing after applying it.
 
@@ -1216,11 +1198,11 @@
   the generator's default to match. A related, separate bug surfaced
   fixing this, back when onboarding still lived in its own separate
   repo: its `tenants:apply` CI job's `git add` command never listed
-  `helm/values/grafana-values.yaml` - the job correctly computed the
+  `platform/helm/grafana-values.yml` - the job correctly computed the
   new datasources in its own checkout but silently never staged/
   committed them, so only the (much smaller) dashboard file changes
   ever reached this repo. Applying the fix to a live cluster also needs
-  a step easy to forget: updating `grafana-values.yaml` only changes
+  a step easy to forget: updating `grafana-values.yml` only changes
   what Grafana's *datasources* look like (`helm upgrade grafana`) -
   the *dashboard* ConfigMaps holding the panel JSON have to be
   re-applied separately (the `install.sh` dashboard loop) before a
@@ -1334,7 +1316,7 @@
   produced inconsistent result after apply... .object: wrong final
   value type: incorrect object attributes"** - hit reproducibly (twice,
   both against an empty Terraform state) applying
-  `otel-gateway-collector.yaml` (originally in
+  `otel-gateway-collector.yml` (originally in
   `terraform/environments/observability-stack-crs`, since moved to
   `terraform/environments/tenants` - the workaround below moved with
   it, unchanged), while the otherwise identical `otel-agent-daemonset.yaml`
@@ -1465,7 +1447,7 @@
   imported into the State`. The old shell scripts' own delete-then-add
   `az network dns record-set` dance had left both `kundenverwaltung`
   and `astronomy-shop` A records behind from an earlier session,
-  pointing at a stale Traefik IP from a previous cluster incarnation.
+  pointing at a stale ingress IP from a previous cluster incarnation.
   Not fixable from the Terraform side alone for a first transition -
   fixed by deleting both stale records by hand (`az network dns
   record-set a delete`) so the next `terraform apply` creates and

@@ -34,9 +34,12 @@ ansible/*.pem
 .DS_Store
 *.swp
 
-# Python (scripts/, ruff/validate:python)
-__pycache__/
-.ruff_cache/
+# o11yctl build and release output
+/o11yctl-bin/
+/go/o11yctl
+/dist/
+# ansible-lint venv (validate:ansible)
+.venv/
 
-# Local provider cache used by validate:terraform (.gitlab-ci.yml)
+# Local provider cache used by validate:terraform (ci/gitlab/gitlab-ci.yml)
 .terraform-plugin-cache/

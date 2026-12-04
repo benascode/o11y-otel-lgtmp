@@ -24,25 +24,24 @@ jobs:
       matrix:
         target: [base, terraform, ansible-linux, ansible-windows]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/o11yctl
       - id: image
         env:
-          OVERRIDE: ${{ vars.CI_IMAGE_PREFIX }}
+          PREFIX: ${{ vars.CI_IMAGE_PREFIX }}
           TARGET: ${{ matrix.target }}
-        run: echo "ref=${OVERRIDE:-ghcr.io/${GITHUB_REPOSITORY,,}/ci-tools}/${TARGET}:v1" | tee -a "$GITHUB_OUTPUT"
-      # Exit 2 = fixable HIGH/CRITICAL findings: informational, like the
-      # GitLab job (allow_failure). Any other failure (registry auth,
+        run: o11yctl ci image-ref --image "${TARGET}" --namespace ci-tools --prefix "${PREFIX}" --tag v1
+      # Fixable HIGH/CRITICAL findings are informational (a warning), like
+      # the GitLab job (allow_failure). Any other failure (registry auth,
       # missing image, DB download) fails the job.
       - name: Scan
         env:
           REF: ${{ steps.image.outputs.ref }}
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          rc=0
-          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --image-src remote --exit-code 2 --severity HIGH,CRITICAL --ignore-unfixed "${REF}" || rc=$?
-          case "${rc}" in
-            0) ;;
-            2) echo "::warning title=Fixable HIGH/CRITICAL CVEs::${REF} - rebuild the CI images or bump the base image (see this step's log)" ;;
-            *) exit "${rc}" ;;
-          esac
+        run: >-
+          o11yctl ci scan-images --warn-only
+          --trivy-image ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          "${REF}"

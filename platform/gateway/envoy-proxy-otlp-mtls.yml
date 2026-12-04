@@ -1,0 +1,20 @@
+---
+# Envoy settings of the internal OTLP mTLS Gateway (gateway-otlp-mtls.yml).
+# ClusterIP only: the VNet-internal LoadBalancer in front of it is
+# kubernetes_service_v1.otlp_mtls_internal (terraform/environments/
+# observability-stack) - its internal-LB annotation must exist at
+# creation time, and its IP stays fixed across Gateway changes.
+# Two replicas, so a rollout never leaves the VMs without an endpoint.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: otlp-mtls
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+      envoyDeployment:
+        replicas: 2

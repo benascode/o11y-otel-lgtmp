@@ -50,7 +50,7 @@ next day). Runs in the cluster with the pod's service account.
 			return e.Run(cmd.Context())
 		},
 	}
-	cmd.Flags().StringVar(&budgetsPath, "budgets", enforcer.DefaultBudgets, "ingestion-daily-budgets.yaml")
+	cmd.Flags().StringVar(&budgetsPath, "budgets", enforcer.DefaultBudgets, "ingestion daily budgets (the ConfigMap key ingestion-daily-budgets.yaml, mounted)")
 	cmd.Flags().StringVar(&mimir, "mimir", enforcer.DefaultMimir, "Mimir gateway base URL")
 	cmd.Flags().StringVar(&reset, "reset-tenant", "", "un-throttle this tenant and reset its daily usage, then exit")
 	return cmd
@@ -102,7 +102,7 @@ The SAS is read from --sas-file (default $STORAGE_SAS_FILE), else $STORAGE_SAS.`
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&budgetsPath, "budgets", enforcer.DefaultBudgets, "ingestion-daily-budgets.yaml")
+	cmd.Flags().StringVar(&budgetsPath, "budgets", enforcer.DefaultBudgets, "ingestion daily budgets (the ConfigMap key ingestion-daily-budgets.yaml, mounted)")
 	cmd.Flags().StringVar(&mimir, "mimir", enforcer.DefaultMimir, "Mimir gateway base URL")
 	cmd.Flags().StringVar(&account, "account", os.Getenv("STORAGE_ACCOUNT"), "storage account name")
 	cmd.Flags().StringVar(&sasFile, "sas-file", os.Getenv("STORAGE_SAS_FILE"), "file with the account SAS")

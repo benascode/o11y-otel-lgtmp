@@ -1,14 +1,14 @@
 ---
 name: Pages
 
-# Publishes the self-service form (form/index.html) to GitHub Pages.
+# Publishes the self-service form (observability/onboarding-form/index.html) to GitHub Pages.
 # On github.io it opens a prefilled self-service issue (see the form's
 # own comment); on GitLab Pages the GitLab "Run pipeline" page.
 on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
     paths:
-      - form/**
+      - observability/onboarding-form/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -35,9 +35,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
-      - run: |
-          mkdir -p public && cp form/index.html public/index.html
-          sed -i "s#__REPO_URL__#${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}#" public/index.html
+      - uses: ./.github/actions/o11yctl
+      - run: o11yctl ci pages --out public
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: public

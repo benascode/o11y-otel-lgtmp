@@ -7,7 +7,7 @@ description: >-
   identity through ARM_USE_OIDC.
 inputs:
   kubeconfig:
-    description: Also run ci/scripts/kubeconfig.sh (needs a running AKS cluster)
+    description: Also fetch the AKS kubeconfig (o11yctl ci kubeconfig; needs a running AKS cluster and the o11yctl action before)
     default: "false"
 runs:
   using: composite
@@ -19,4 +19,4 @@ runs:
         subscription-id: ${{ env.ARM_SUBSCRIPTION_ID }}
     - if: inputs.kubeconfig == 'true'
       shell: bash
-      run: ci/scripts/kubeconfig.sh
+      run: o11yctl ci kubeconfig

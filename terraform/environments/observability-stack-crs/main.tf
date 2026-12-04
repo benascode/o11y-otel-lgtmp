@@ -1,12 +1,10 @@
-# Terraform-managed replacement for the CRD-instance parts of
-# scripts/deploy-collectors.sh (the agent OTel Collector CR) and
-# scripts/install-ingress.sh (ClusterIssuer/Certificate/IngressRoute) -
-# see ../observability-stack for the Helm releases/RBAC/plain manifests
+# CRD instances of the platform: the agent OTel Collector CR and
+# ClusterIssuer/Certificate/HTTPRoute - see ../observability-stack for the Helm releases/RBAC/plain manifests
 # that provide the CRDs these resources are instances of, and this
 # module's own top-of-file split rationale.
 #
-# The gateway OpenTelemetryCollector CR (collector-gateway/
-# otel-gateway-collector.yaml) deliberately does NOT live here anymore -
+# The gateway OpenTelemetryCollector CR (platform/collector-gateway/
+# otel-gateway-collector.yml) deliberately does NOT live here anymore -
 # see ../tenants/main.tf's own header comment. It embeds the onboarding
 # tenant allowlist (`filter/reject_unknown_tenants`), so it needs to be
 # rolled out by `deploy:tenants` (onboarding-scoped), not
@@ -45,15 +43,14 @@ removed {
 }
 
 # ---------------------------------------------------------------------------
-# cert-manager ClusterIssuer + Grafana Certificate/IngressRoute - only
-# when a cert-manager Service Principal is actually configured, same
-# guard scripts/install-ingress.sh used.
+# cert-manager ClusterIssuer + wildcard Certificate + Grafana HTTPRoute - only
+# when a cert-manager Service Principal is actually configured.
 # ---------------------------------------------------------------------------
 
 resource "kubernetes_manifest" "cluster_issuer_azuredns" {
   count = var.cert_manager_client_id != "" ? 1 : 0
 
-  manifest = yamldecode(templatefile("${local.repo_root}/k8s/ingress/cluster-issuer-azuredns.yaml", {
+  manifest = yamldecode(templatefile("${local.repo_root}/platform/gateway/cluster-issuer-azuredns.yml", {
     cert_manager_client_id = var.cert_manager_client_id
     azure_subscription_id  = data.azurerm_client_config.current.subscription_id
     azure_tenant_id        = data.azurerm_client_config.current.tenant_id
@@ -109,20 +106,20 @@ resource "kubernetes_secret_v1" "internal_ca" {
 }
 
 resource "kubernetes_manifest" "cluster_issuer_internal_ca" {
-  manifest   = yamldecode(file("${local.repo_root}/k8s/ingress/cluster-issuer-internal-ca.yaml"))
+  manifest   = yamldecode(file("${local.repo_root}/platform/gateway/cluster-issuer-internal-ca.yml"))
   depends_on = [kubernetes_secret_v1.internal_ca]
 }
 
 # NFR-04 mTLS rollout, Phase 3 (README "Open Points") - the Gateway's
 # OWN TLS identity for its per-tenant otlp/tenant-<id> receivers
-# (collector-gateway/otel-gateway-collector.yaml, wired in by
+# (platform/collector-gateway/otel-gateway-collector.yml, wired in by
 # go/internal/provision/gateway.go). One
 # shared server cert for every tenant receiver - only the CLIENT
 # ca_file differs per tenant (Phase 2's own per-tenant Certificates).
 #
 # DNS names: the in-cluster Service names plus *.otlp.internal - the SNI
 # every VM collector sends (server_name_override "<tenant_id>.otlp.internal",
-# which Traefik's per-tenant IngressRouteTCP routes on and passes through
+# which the otlp-mtls Gateway's per-tenant TLSRoutes match and pass through
 # unterminated). The VM collectors verify this certificate against the
 # internal root CA (ca_file, F08) under exactly that name, so neither the
 # load balancer's dynamic private IP nor insecure_skip_verify is needed.
@@ -151,18 +148,60 @@ resource "kubernetes_manifest" "otel_gateway_server_cert" {
   depends_on = [kubernetes_manifest.cluster_issuer_internal_ca]
 }
 
-resource "kubernetes_manifest" "grafana_cert" {
+# ---------------------------------------------------------------------------
+# Gateway API (Envoy Gateway, installed by ../observability-stack). Both
+# Gateways run in envoy-gateway-system, each with its own Envoy
+# Deployment; the LoadBalancers in front of them are fixed Services in
+# ../observability-stack (envoy_public, otlp_mtls_internal).
+# ---------------------------------------------------------------------------
+
+resource "kubernetes_manifest" "gateway_class" {
+  manifest = yamldecode(file("${local.repo_root}/platform/gateway/gateway-class.yml"))
+}
+
+resource "kubernetes_manifest" "envoy_proxy" {
+  for_each = toset(["public", "otlp-mtls"])
+
+  manifest = yamldecode(file("${local.repo_root}/platform/gateway/envoy-proxy-${each.key}.yml"))
+}
+
+resource "kubernetes_manifest" "gateway_public" {
+  manifest   = yamldecode(replace(file("${local.repo_root}/platform/gateway/gateway-public.yml"), "dns-zone.invalid", var.dns_zone_name))
+  depends_on = [kubernetes_manifest.gateway_class, kubernetes_manifest.envoy_proxy]
+}
+
+resource "kubernetes_manifest" "gateway_otlp_mtls" {
+  manifest   = yamldecode(file("${local.repo_root}/platform/gateway/gateway-otlp-mtls.yml"))
+  depends_on = [kubernetes_manifest.gateway_class, kubernetes_manifest.envoy_proxy]
+}
+
+resource "kubernetes_manifest" "client_traffic_policy_public" {
+  manifest   = yamldecode(file("${local.repo_root}/platform/gateway/client-traffic-policy-public.yml"))
+  depends_on = [kubernetes_manifest.gateway_public]
+}
+
+resource "kubernetes_manifest" "https_redirect_route" {
+  manifest   = yamldecode(file("${local.repo_root}/platform/gateway/https-redirect-route.yml"))
+  depends_on = [kubernetes_manifest.gateway_public]
+}
+
+# Without cert-manager (README A6) there is no issuer: the HTTPS
+# listener then stays unresolved and no route attaches to it.
+resource "kubernetes_manifest" "wildcard_cert" {
   count = var.cert_manager_client_id != "" ? 1 : 0
 
-  manifest   = yamldecode(templatefile("${local.repo_root}/k8s/ingress/grafana-cert.yaml", { dns_zone_name = var.dns_zone_name }))
+  manifest   = yamldecode(templatefile("${local.repo_root}/platform/gateway/wildcard-cert.yml", { dns_zone_name = var.dns_zone_name }))
   depends_on = [kubernetes_manifest.cluster_issuer_azuredns]
 }
 
-resource "kubernetes_manifest" "grafana_ingressroute" {
+resource "kubernetes_manifest" "grafana_httproute" {
   count = var.cert_manager_client_id != "" ? 1 : 0
 
-  manifest   = yamldecode(templatefile("${local.repo_root}/k8s/ingress/grafana-ingressroute.yaml", { dns_zone_name = var.dns_zone_name }))
-  depends_on = [kubernetes_manifest.grafana_cert]
+  manifest = yamldecode(replace(file("${local.repo_root}/platform/gateway/grafana-httproute.yml"), "dns-zone.invalid", var.dns_zone_name))
+  # After the header policy (F06): Grafana must never be reachable
+  # without it, also not for the seconds between two creates - and on a
+  # destroy the route goes first.
+  depends_on = [kubernetes_manifest.gateway_public, kubernetes_manifest.wildcard_cert, kubernetes_manifest.client_traffic_policy_public]
 }
 
 # ---------------------------------------------------------------------------
@@ -188,7 +227,7 @@ resource "helm_release" "linkerd_crds" {
   name             = "linkerd-crds"
   repository       = "https://helm.linkerd.io/edge"
   chart            = "linkerd-crds"
-  version          = "2026.11.3"
+  version          = "2026.12.1"
   namespace        = "linkerd"
   create_namespace = true
 }
@@ -342,7 +381,7 @@ resource "helm_release" "linkerd_control_plane" {
   name       = "linkerd-control-plane"
   repository = "https://helm.linkerd.io/edge"
   chart      = "linkerd-control-plane"
-  version    = "2026.11.3"
+  version    = "2026.12.1"
   namespace  = "linkerd"
 
   set_sensitive = [
@@ -360,7 +399,7 @@ resource "helm_release" "linkerd_viz" {
   name             = "linkerd-viz"
   repository       = "https://helm.linkerd.io/edge"
   chart            = "linkerd-viz"
-  version          = "2026.11.3"
+  version          = "2026.12.1"
   namespace        = "linkerd-viz"
   create_namespace = true
 

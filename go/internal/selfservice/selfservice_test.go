@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/manifest"
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/scm"
 )
@@ -95,14 +97,14 @@ func (f *fakeClient) CreateMergeRequest(_ context.Context, mr scm.MergeRequest) 
 func testRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	schema, err := os.ReadFile(filepath.Join("..", "..", "..", "manifests", "schema.json"))
+	schema, err := os.ReadFile(filepath.Join("..", "..", "..", repo.Manifests, "schema.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "manifests"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, repo.Manifests), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "manifests", "schema.json"), schema, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, repo.Manifests, "schema.json"), schema, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join("testdata", "manifests")
@@ -111,7 +113,7 @@ func testRepo(t *testing.T) string {
 			return err
 		}
 		rel, _ := filepath.Rel(src, p)
-		dst := filepath.Join(root, "manifests", rel)
+		dst := filepath.Join(root, repo.Manifests, rel)
 		if d.IsDir() {
 			return os.MkdirAll(dst, 0o755)
 		}
@@ -139,7 +141,7 @@ func deps(t *testing.T, root string, vars map[string]string) (*Deps, *fakeClient
 		Root: root, Client: c, Validator: v, Log: io.Discard,
 		Vars: func(k string) string { return vars[k] },
 		Provision: func() ([]Change, error) {
-			return []Change{{Action: "update", Path: "gen.yaml", Content: []byte("x")}}, nil
+			return []Change{{Action: "update", Path: "gen.yml", Content: []byte("x")}}, nil
 		},
 	}, c
 }
@@ -160,7 +162,7 @@ func TestOnboard(t *testing.T) {
 	if url != "https://example.com/pr/1" || c.branch != "onboard/4799-neue-kasse" || c.base != "abc" || c.message != "Onboard Neue Kasse (4799)" {
 		t.Errorf("branch=%q base=%q message=%q", c.branch, c.base, c.message)
 	}
-	if len(c.actions) != 2 || c.actions[0].FilePath != "manifests/applications/4799-neue-kasse.yaml" || c.actions[0].Action != "create" {
+	if len(c.actions) != 2 || c.actions[0].FilePath != "observability/manifests/applications/4799-neue-kasse.yml" || c.actions[0].Action != "create" {
 		t.Fatalf("actions %+v", c.actions)
 	}
 	m, err := manifest.Parse([]byte(c.actions[0].Content))
@@ -226,10 +228,10 @@ func TestOffboard(t *testing.T) {
 	if _, err := RunOffboard(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
-	if c.actions[0] != (scm.Action{Action: "delete", FilePath: "manifests/applications/4721-kundenverwaltung.yaml"}) {
+	if c.actions[0] != (scm.Action{Action: "delete", FilePath: "observability/manifests/applications/4721-kundenverwaltung.yml"}) {
 		t.Errorf("actions %+v", c.actions)
 	}
-	if _, err := os.Stat(filepath.Join(root, "manifests/applications/4721-kundenverwaltung.yaml")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "observability/manifests/applications/4721-kundenverwaltung.yml")); !os.IsNotExist(err) {
 		t.Error("manifest not removed from the checkout")
 	}
 	d2, _ := deps(t, root, map[string]string{"OFFBOARDING_SYSTEM_ID": "4721"})
