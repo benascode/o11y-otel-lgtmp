@@ -6,13 +6,23 @@
 configStorageType: Secret
 
 tempo:
+  # Chart 4.x: point the live-store, block-builder, backend-scheduler,
+  # backend-worker and metrics-generator StatefulSets at their own
+  # headless Service, so per-pod DNS names resolve. spec.serviceName is
+  # immutable - fine here, the stack is always installed fresh; an
+  # in-place upgrade from chart 3.x needs the orphan-delete procedure in
+  # the chart's README. The default becomes true in the next major.
+  useHeadlessGoverningService: true
   # livenessProbe/readinessProbe for every Tempo component. Widened
   # (periodSeconds/failureThreshold) when Tempo 2's compactor waited up to
-  # 5 minutes for its ring before /ready; kept for Tempo 3, whose
+  # 5 minutes for its ring before /ready; kept for Tempo 3+, whose
   # block-builder and live-store first replay their Kafka partition.
+  # Liveness checks /status/version (as the chart's default does since
+  # 4.x): /ready can fail while a healthy component still catches up, and
+  # a restart would only start that catch-up again.
   livenessProbe:
     httpGet:
-      path: /ready
+      path: /status/version
       port: http-metrics
     initialDelaySeconds: 60
     timeoutSeconds: 5

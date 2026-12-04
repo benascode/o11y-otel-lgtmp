@@ -5,18 +5,13 @@
 # (readable by anyone allowed to read ConfigMaps in this namespace).
 configStorageType: Secret
 
-# Mimir 3.2.6: the newest chart (6.2.2) still ships 3.2.3 as appVersion -
-# patch release pinned here until a chart with it exists.
-image:
-  tag: 3.2.6
-
 # The chart's gateway still defaults to nginxinc/nginx-unprivileged,
 # which is no longer updated - same image as pyroscope_ingest_proxy.
 gateway:
   nginx:
     image:
       repository: nginx/nginx-unprivileged
-      tag: 1.31.10-alpine
+      tag: 1.31.10-alpine@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a
 
 # Budget enforcement for the onboarding process (see
 # observability-otel-demo-onboarding repo's "Multi-Tenancy" section) -

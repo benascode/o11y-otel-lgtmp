@@ -21,7 +21,7 @@ concurrency:
 jobs:
   workflows:
     name: GitHub Actions workflows
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - &checkout
@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - name: actionlint
-        uses: docker://rhysd/actionlint:1.7.12
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:
           args: -color
       - name: zizmor (workflow security)
@@ -37,7 +37,7 @@ jobs:
 
   yaml:
     name: YAML
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - *checkout
@@ -46,7 +46,7 @@ jobs:
 
   shell:
     name: Shell
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - *checkout
@@ -54,9 +54,9 @@ jobs:
 
   python:
     name: Python (ruff)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
-    container: &python python:3.15.2-slim
+    container: &python python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     steps:
       - *checkout
       - run: |
@@ -67,7 +67,7 @@ jobs:
 
   ansible:
     name: Ansible
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     container: *python
     steps:
@@ -81,7 +81,7 @@ jobs:
 
   manifests:
     name: Manifests + generated files
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     container: *python
     steps:
@@ -95,7 +95,7 @@ jobs:
 
   rules:
     name: Alert/SLO rules
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -114,7 +114,7 @@ jobs:
 
   python-deps:
     name: Python dependencies (pip-audit)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     container: *python
     steps:
@@ -123,7 +123,7 @@ jobs:
 
   terraform:
     name: Terraform fmt + validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:
       TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugin-cache
@@ -131,7 +131,7 @@ jobs:
       - *checkout
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
         with:
-          terraform_version: 1.17.2
+          terraform_version: 1.17.3
           terraform_wrapper: false
       - run: |
           mkdir -p "${TF_PLUGIN_CACHE_DIR}"
@@ -145,22 +145,22 @@ jobs:
 
   dockerfile:
     name: Dockerfile (hadolint)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker://hadolint/hadolint:v2.15.1-alpine
+      - uses: docker://hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552
         with:
           entrypoint: hadolint
           args: --failure-threshold error ci/images/Dockerfile
 
   kubernetes:
     name: Kubernetes manifests (kubeconform)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker://ghcr.io/yannh/kubeconform:v0.8.0-alpine
+      - uses: docker://ghcr.io/yannh/kubeconform:v0.8.0-alpine@sha256:6b90a5f23d846140ce0194fe050b1995e546eba938f3a6bf10c039dd5e24588f
         with:
           entrypoint: /kubeconform
           # CRD schemas pinned to a datreeio/CRDs-catalog commit.
@@ -174,14 +174,14 @@ jobs:
 
   secrets:
     name: Secret scan (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1
+      - uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
         with:
           entrypoint: /bin/sh
           # The workspace is owned by the runner user, not the container's.
@@ -189,10 +189,10 @@ jobs:
 
   iac:
     name: IaC misconfiguration scan (trivy)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker://ghcr.io/aquasecurity/trivy:0.76.2
+      - uses: docker://ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
         with:
           args: config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml .

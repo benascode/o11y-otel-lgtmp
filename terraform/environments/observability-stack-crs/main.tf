@@ -186,9 +186,9 @@ resource "kubernetes_manifest" "grafana_ingressroute" {
 
 resource "helm_release" "linkerd_crds" {
   name             = "linkerd-crds"
-  repository       = "https://helm.linkerd.io/stable"
+  repository       = "https://helm.linkerd.io/edge"
   chart            = "linkerd-crds"
-  version          = "1.8.0"
+  version          = "2026.11.3"
   namespace        = "linkerd"
   create_namespace = true
 }
@@ -340,9 +340,9 @@ resource "kubernetes_config_map_v1" "linkerd_identity_trust_roots" {
 
 resource "helm_release" "linkerd_control_plane" {
   name       = "linkerd-control-plane"
-  repository = "https://helm.linkerd.io/stable"
+  repository = "https://helm.linkerd.io/edge"
   chart      = "linkerd-control-plane"
-  version    = "1.16.11"
+  version    = "2026.11.3"
   namespace  = "linkerd"
 
   set_sensitive = [
@@ -358,9 +358,9 @@ resource "helm_release" "linkerd_control_plane" {
 
 resource "helm_release" "linkerd_viz" {
   name             = "linkerd-viz"
-  repository       = "https://helm.linkerd.io/stable"
+  repository       = "https://helm.linkerd.io/edge"
   chart            = "linkerd-viz"
-  version          = "30.12.11"
+  version          = "2026.11.3"
   namespace        = "linkerd-viz"
   create_namespace = true
 

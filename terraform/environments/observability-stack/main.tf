@@ -198,7 +198,7 @@ resource "helm_release" "loki" {
   name       = "loki"
   repository = "https://grafana-community.github.io/helm-charts"
   chart      = "loki"
-  version    = "21.6.0"
+  version    = "21.6.5"
   namespace  = kubernetes_namespace_v1.observability.metadata[0].name
   values = [
     file("${path.module}/../../../helm/values/loki-values.yaml"),
@@ -317,7 +317,7 @@ resource "kubernetes_stateful_set_v1" "tempo_kafka" {
         }
         container {
           name  = "kafka"
-          image = "docker.io/apache/kafka-native:4.4.0"
+          image = "docker.io/apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4"
           port {
             name           = "kafka"
             container_port = 9092
@@ -551,7 +551,7 @@ resource "helm_release" "tempo" {
   name       = "tempo"
   repository = "https://grafana-community.github.io/helm-charts"
   chart      = "tempo-distributed"
-  version    = "3.30.1"
+  version    = "4.4.0"
   namespace  = kubernetes_namespace_v1.observability.metadata[0].name
   values = [
     file("${path.module}/../../../helm/values/tempo-values.yaml"),
@@ -610,7 +610,7 @@ resource "helm_release" "mimir" {
   name       = "mimir"
   repository = "https://grafana.github.io/helm-charts"
   chart      = "mimir-distributed"
-  version    = "6.2.2"
+  version    = "6.2.3"
   namespace  = kubernetes_namespace_v1.observability.metadata[0].name
   values = [
     file("${path.module}/../../../helm/values/mimir-values.yaml"),
@@ -639,7 +639,7 @@ resource "helm_release" "pyroscope" {
   name       = "pyroscope"
   repository = "https://grafana.github.io/helm-charts"
   chart      = "pyroscope"
-  version    = "2.4.4"
+  version    = "2.5.1"
   namespace  = kubernetes_namespace_v1.observability.metadata[0].name
   values = [
     file("${path.module}/../../../helm/values/pyroscope-values.yaml"),
@@ -688,7 +688,7 @@ resource "helm_release" "grafana" {
   name       = "grafana"
   repository = "https://grafana-community.github.io/helm-charts"
   chart      = "grafana"
-  version    = "14.6.1"
+  version    = "14.7.1"
   namespace  = kubernetes_namespace_v1.observability.metadata[0].name
   values     = [templatefile("${path.module}/../../../helm/values/grafana-values.yaml", { dns_zone_name = var.dns_zone_name })]
 
@@ -773,14 +773,14 @@ resource "helm_release" "opentelemetry_operator" {
   name       = "opentelemetry-operator"
   repository = "https://open-telemetry.github.io/opentelemetry-helm-charts"
   chart      = "opentelemetry-operator"
-  version    = "0.129.2"
+  version    = "0.130.0"
   namespace  = kubernetes_namespace_v1.otel_operator.metadata[0].name
 
   set = [
     { name = "manager.collectorImage.repository", value = "otel/opentelemetry-collector-contrib" },
     # Default image for CRs without spec.image; the chart would otherwise
     # use its own appVersion-matched tag (older than our pinned collector).
-    { name = "manager.collectorImage.tag", value = "0.166.0" },
+    { name = "manager.collectorImage.tag", value = "0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f" },
     { name = "admissionWebhooks.certManager.enabled", value = "false" },
     { name = "admissionWebhooks.autoGenerateCert.enabled", value = "true" },
   ]
@@ -991,7 +991,7 @@ resource "kubernetes_deployment_v1" "pyroscope_ingest_proxy" {
         }
         container {
           name  = "nginx"
-          image = "nginx/nginx-unprivileged:1.31.10-alpine"
+          image = "nginx/nginx-unprivileged:1.31.10-alpine@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a"
           port {
             name           = "http"
             container_port = 8080
@@ -1507,7 +1507,7 @@ resource "kubernetes_cron_job_v1" "storage_usage" {
             automount_service_account_token = false
             container {
               name    = "storage-usage"
-              image   = "python:3.15.2-slim"
+              image   = "python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e"
               command = ["python3", "/scripts/storage-usage.py"]
               env {
                 name  = "STORAGE_ACCOUNT"
@@ -1587,10 +1587,11 @@ resource "kubernetes_cron_job_v1" "ingestion_midnight_snapshot" {
             # keeps running after this container exits, the Job stays
             # active, and concurrency_policy Forbid then skips every later
             # run - budget enforcement silently stops after the first
-            # meshed run (seen live on a fresh cluster). Linkerd 2.14 has
-            # neither native sidecars nor the proxy shutdown endpoint, so
-            # there is no way to keep this pod meshed and still let it
-            # finish. Connectivity is unaffected: no inbound policy is
+            # meshed run (seen live on a fresh cluster with Linkerd 2.14,
+            # which had neither native sidecars nor the proxy shutdown
+            # endpoint). The edge releases support native sidecars; the
+            # Job stays unmeshed anyway - it needs no mTLS for this one
+            # hop. Connectivity is unaffected: no inbound policy is
             # configured, so Mimir still accepts this unmeshed client;
             # only this hop is plain HTTP instead of mTLS.
             annotations = {
@@ -1602,7 +1603,7 @@ resource "kubernetes_cron_job_v1" "ingestion_midnight_snapshot" {
             service_account_name = kubernetes_service_account_v1.ingestion_budget_enforcer.metadata[0].name
             container {
               name    = "snapshot"
-              image   = "python:3.15.2-slim"
+              image   = "python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e"
               command = ["python3", "/scripts/snapshot.py"]
               volume_mount {
                 name       = "script"

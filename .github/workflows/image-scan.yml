@@ -14,7 +14,7 @@ permissions: {}
 jobs:
   trivy:
     name: trivy ${{ matrix.target }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -39,7 +39,7 @@ jobs:
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           rc=0
-          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD ghcr.io/aquasecurity/trivy:0.76.2 \
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --image-src remote --exit-code 2 --severity HIGH,CRITICAL --ignore-unfixed "${REF}" || rc=$?
           case "${rc}" in
             0) ;;

@@ -40,6 +40,9 @@ data "kubernetes_service_v1" "traefik" {
 data "kubernetes_nodes" "all" {}
 
 locals {
+  # One release for the gateway and all its init containers.
+  openclaw_image = "ghcr.io/openclaw/openclaw:2026.12.2@sha256:f9b7242693175e4f78ebc2e2a8d531ab774b8e1ec8acdd0859c4c9b166ff90f4"
+
   node_internal_ips = [
     for node in data.kubernetes_nodes.all.nodes : [
       for addr in node.status[0].addresses : addr.address
@@ -420,7 +423,7 @@ resource "kubernetes_deployment_v1" "openclaw" {
         # mkdir '/home/node/.openclaw/workspace/.openclaw'".
         init_container {
           name    = "home-permissions"
-          image   = "ghcr.io/openclaw/openclaw:2026.11.10"
+          image   = local.openclaw_image
           command = ["sh", "-c", "mkdir -p /openclaw-home/workspace && chown -R 1000:1000 /openclaw-home && find /openclaw-home -type d -exec chmod u+rwx,go-rwx,ug-s,a-t {} + && find /openclaw-home -type f -exec chmod go-rwx,ug-s,a-t {} +"]
           security_context {
             run_as_non_root            = false
@@ -446,7 +449,7 @@ resource "kubernetes_deployment_v1" "openclaw" {
         # migrates in place is overwritten again on the next Pod start.
         init_container {
           name    = "config-copy"
-          image   = "ghcr.io/openclaw/openclaw:2026.11.10"
+          image   = local.openclaw_image
           command = ["sh", "-c", "cp /config-src/openclaw.json /openclaw-home/openclaw.json && chmod 0600 /openclaw-home/openclaw.json"]
           security_context {
             run_as_non_root            = true
@@ -488,7 +491,7 @@ resource "kubernetes_deployment_v1" "openclaw" {
         # doesn't otherwise change).
         init_container {
           name    = "runbooks-derefencer"
-          image   = "ghcr.io/openclaw/openclaw:2026.11.10"
+          image   = local.openclaw_image
           command = ["sh", "-c", "cp -rL /runbooks-src/. /runbooks-real/"]
           security_context {
             run_as_non_root            = true
@@ -515,7 +518,7 @@ resource "kubernetes_deployment_v1" "openclaw" {
           # repo's own "always pin an exact version" convention
           # (ci/images/Dockerfile) and avoids an unannounced behavior
           # change landing on the next unrelated pod restart/rollout.
-          image = "ghcr.io/openclaw/openclaw:2026.11.10"
+          image = local.openclaw_image
 
           # Claude subscription setup-token (README A7). OpenClaw's
           # built-in anthropic provider picks it up from this env var as

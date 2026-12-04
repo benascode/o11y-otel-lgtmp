@@ -29,7 +29,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RULES_DIR = REPO_ROOT / "rules"
-PROMTOOL_IMAGE = "prom/prometheus:v3.16.0"  # keep in sync with ci/images/Dockerfile
+PROMTOOL_IMAGE = "prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06"  # keep in sync with ci/images/Dockerfile
 
 
 def promtool(args: list[str], mount: Path) -> subprocess.CompletedProcess:

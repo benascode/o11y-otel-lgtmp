@@ -167,7 +167,7 @@ resource "kubernetes_stateful_set_v1" "postgres" {
         # 19 is verified.
         container {
           name  = "postgres"
-          image = "postgres:19"
+          image = "postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
 
           # UC4's DB slow-query logs (the onboarding repo's own demo
           # use case, previously a deliberate gap - see
@@ -285,7 +285,7 @@ resource "kubernetes_stateful_set_v1" "postgres" {
         # own header comment for the full reasoning.
         container {
           name  = "postgres-otel-logs"
-          image = "otel/opentelemetry-collector-contrib:0.166.0"
+          image = "otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
 
           args = ["--config=/etc/otelcol-contrib/config.yaml"]
 
@@ -417,11 +417,11 @@ resource "kubernetes_deployment_v1" "kundenverwaltung" {
         # approach as ansible/roles/middleware-tomcat/ (downloads Tomcat
         # + the OTel Java agent onto the VM directly, no custom image
         # either).
-        # Two steps: the eclipse-temurin 25 images no longer ship curl (or
+        # Two steps: the eclipse-temurin images (25 and later) ship no curl (or
         # wget), so a curl image fetches the jars and the JDK only compiles.
         init_container {
           name  = "download"
-          image = "curlimages/curl:8.23.0"
+          image = "curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93"
 
           command = ["sh", "-c", <<-EOT
             set -eu
@@ -451,7 +451,7 @@ resource "kubernetes_deployment_v1" "kundenverwaltung" {
 
         init_container {
           name  = "prepare"
-          image = "eclipse-temurin:25-jdk"
+          image = "eclipse-temurin:27-jdk@sha256:efb718e704212897cae823d91ac5cc9ce4597419c39449299faee2eadbc8294a"
 
           command = ["javac", "-cp", "/shared/opentelemetry-api.jar:/shared/opentelemetry-context.jar:/shared/opentelemetry-common.jar", "/config/Main.java", "-d", "/shared"]
 
@@ -467,7 +467,7 @@ resource "kubernetes_deployment_v1" "kundenverwaltung" {
 
         container {
           name  = "kundenverwaltung"
-          image = "eclipse-temurin:25-jre"
+          image = "eclipse-temurin:27-jre@sha256:3c6bf5a5c6d9365435904811c1909a6e34a6a10e9244a77443eebc9291d4f0c7"
 
           # INSTRUMENT toggles whether the OTel Java agent is attached -
           # var.instrument, mirroring the original app.yaml's own
