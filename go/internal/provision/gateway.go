@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	. "github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
@@ -69,7 +71,7 @@ func loadGateway(doc *yaml.Node) (*gateway, error) {
 }
 
 func (r *run) writeGateway() error {
-	path := filepath.Join(r.root, "collector-gateway", "otel-gateway-collector.yaml")
+	path := filepath.Join(r.root, repo.CollectorGateway, "otel-gateway-collector.yml")
 	doc, err := Load(path)
 	if err != nil {
 		return err

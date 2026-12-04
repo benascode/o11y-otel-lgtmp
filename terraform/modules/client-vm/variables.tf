@@ -61,6 +61,13 @@ variable "windows_image_sku" {
   default = "2022-datacenter-azure-edition"
 }
 
+# Pinned like every other version in this repo - "latest" would change
+# the VM image (and replace the VM) whenever Azure publishes a new one.
+variable "windows_image_version" {
+  type    = string
+  default = "20348.5873.261112"
+}
+
 variable "windows_admin_username" {
   type    = string
   default = "azureuser"

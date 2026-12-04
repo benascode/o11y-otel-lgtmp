@@ -8,25 +8,21 @@ data "azurerm_dns_zone" "main" {
   resource_group_name = var.resource_group_name
 }
 
-# Reads the already-running Traefik Service (observability-stack's own
-# helm_release.traefik, guaranteed to already exist and be stable by the
-# time this state applies - deploy-aiops's own stage runs after
-# deploy-fleets/deploy-instrumentations, well after deploy:observability-stack).
-# No time_sleep wait needed here the way observability-stack's own
-# grafana DNS record has one - that one runs right after Traefik's own
-# first-ever install in the same apply; this one never does.
-data "kubernetes_service_v1" "traefik" {
+# The public LoadBalancer in front of Envoy (observability-stack's
+# kubernetes_service_v1.envoy_public) - already there with its IP when
+# this state applies (deploy-aiops runs after deploy:observability-stack).
+data "kubernetes_service_v1" "envoy_public" {
   metadata {
-    name      = "traefik"
-    namespace = "ingress-traefik"
+    name      = "envoy-public"
+    namespace = "envoy-gateway-system"
   }
 }
 
-# Traefik runs with hostNetwork: true (helm/values/traefik-values.yaml) -
-# its effective source IP for any request it forwards is one of this
-# cluster's node IPs, not a regular pod IP. Found live: with Azure CNI,
+# The public Envoy runs with hostNetwork: true (platform/gateway/
+# envoy-proxy-public.yml) - its effective source IP for any request it
+# forwards is one of this cluster's node IPs, not a regular pod IP. Found live: with Azure CNI,
 # nodes and pods share the same flat VNet subnet, so there is no CIDR
-# that contains only Traefik and no other pod - trusting the whole
+# that contains only Envoy and no other pod - trusting the whole
 # subnet as a proxy (OpenClaw's gateway.trustedProxies) let any other
 # pod (e.g. Grafana calling OpenClaw's webhook directly) be
 # misclassified as an unverifiable proxy hop and rejected with 403
@@ -57,11 +53,11 @@ locals {
 # setup-token, see the ANTHROPIC_OAUTH_TOKEN env below), migrated from the
 # separate ai-ops-azure repo/VMs onto this cluster. Reacts to UC1's
 # existing "1286 Linux Basis - host CPU > 80%" alert (Grafana webhook
-# contact point, alerting/shared/openclaw-webhook.yaml) and remediates
+# contact point, observability/alerting/shared/openclaw-webhook.yml) and remediates
 # vm-rocky-demo over SSH, following a runbook automatically when one
 # matches (repo-level /sre/runbooks/, extensible - see
 # kubernetes_config_map_v1.openclaw_runbooks below) or falling back to
-# human-in-the-loop otherwise - see openclaw/workspace-templates/
+# human-in-the-loop otherwise - see platform/openclaw/workspace-templates/
 # AGENTS.md's own "## Tools" section's search-order rules (consolidated
 # there from a formerly separate TOOLS.md - see that section's own
 # comment for why).
@@ -109,7 +105,7 @@ resource "tls_private_key" "openclaw_ssh" {
 # separate azurerm_network_interface lookup is needed for that either.
 # A live lookup, not a deterministic ID construction - this state's
 # "deploy-aiops" CI stage runs after deploy-fleets/deploy-instrumentations
-# (see .gitlab-ci.yml), so vm-rocky-demo is guaranteed to already exist
+# (see ci/gitlab/gitlab-ci.yml), so vm-rocky-demo is guaranteed to already exist
 # by the time this applies, as long as fleet-1286-linux-basis was
 # triggered at some point. If it wasn't, this whole state's plan/apply
 # fails outright ("was not found") - a legitimate signal that fleet was
@@ -268,22 +264,22 @@ resource "kubernetes_config_map_v1" "openclaw_config" {
     namespace = kubernetes_namespace_v1.openclaw.metadata[0].name
   }
   data = {
-    "openclaw.json" = templatefile("${path.module}/../../../openclaw/openclaw.json", {
+    "openclaw.json" = templatefile("${path.module}/../../../platform/openclaw/openclaw.json", {
       openclaw_model       = var.openclaw_model
       trusted_proxies_json = jsonencode(local.node_internal_ips)
       dns_zone_name        = var.dns_zone_name
     })
-    "AGENTS.md" = templatefile("${path.module}/../../../openclaw/workspace-templates/AGENTS.md", {
+    "AGENTS.md" = templatefile("${path.module}/../../../platform/openclaw/workspace-templates/AGENTS.md", {
       openclaw_organisation_name = var.openclaw_organisation_name
       vm_rocky_demo_ip           = data.azurerm_virtual_machine.vm_rocky_demo.private_ip_address
       resource_group_name        = var.resource_group_name
     })
-    "SOUL.md" = file("${path.module}/../../../openclaw/workspace-templates/SOUL.md")
-    "USER.md" = templatefile("${path.module}/../../../openclaw/workspace-templates/USER.md", {
+    "SOUL.md" = file("${path.module}/../../../platform/openclaw/workspace-templates/SOUL.md")
+    "USER.md" = templatefile("${path.module}/../../../platform/openclaw/workspace-templates/USER.md", {
       openclaw_operator_name     = var.openclaw_operator_name
       openclaw_organisation_name = var.openclaw_organisation_name
     })
-    "IDENTITY.md" = templatefile("${path.module}/../../../openclaw/workspace-templates/IDENTITY.md", {
+    "IDENTITY.md" = templatefile("${path.module}/../../../platform/openclaw/workspace-templates/IDENTITY.md", {
       openclaw_model             = var.openclaw_model
       openclaw_agent_name        = var.openclaw_agent_name
       openclaw_organisation_name = var.openclaw_organisation_name
@@ -294,7 +290,7 @@ resource "kubernetes_config_map_v1" "openclaw_config" {
 # Separate ConfigMap from openclaw_config above, mounted as a whole
 # directory (not per-file subPath mounts) - deliberately extensible:
 # every *.md file under /sre/runbooks (repo-level, not nested under
-# openclaw/ - shared convention with the original ai-ops-azure repo)
+# platform/openclaw/ - shared convention with the original ai-ops-azure repo)
 # becomes one key here automatically via fileset(), so adding a new
 # runbook is just adding one file and committing it - no Terraform
 # change needed, it's picked up the next time this state is applied.
@@ -304,8 +300,8 @@ resource "kubernetes_config_map_v1" "openclaw_runbooks" {
     namespace = kubernetes_namespace_v1.openclaw.metadata[0].name
   }
   data = {
-    for f in fileset("${path.module}/../../../sre/runbooks", "*.md") :
-    f => file("${path.module}/../../../sre/runbooks/${f}")
+    for f in fileset("${path.module}/../../../platform/openclaw/runbooks", "*.md") :
+    f => file("${path.module}/../../../platform/openclaw/runbooks/${f}")
   }
 }
 
@@ -570,9 +566,11 @@ resource "kubernetes_deployment_v1" "openclaw" {
             name  = "OPENCLAW_SKIP_ONBOARDING"
             value = "true"
           }
+          # git over SSH checks host keys like every other SSH call
+          # (F08): only the pre-provisioned, read-only known_hosts.
           env {
             name  = "GIT_SSH_COMMAND"
-            value = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+            value = "ssh -o StrictHostKeyChecking=yes"
           }
 
           port {
@@ -721,8 +719,8 @@ resource "kubernetes_service_v1" "openclaw" {
 }
 
 # Ingress restricted to Grafana's own pods (webhook contact point calls)
-# and Traefik's own pods (public HTTPS access to the control UI, see
-# kubernetes_manifest.openclaw_ingressroute below) - nothing else in the
+# and the public Envoy (HTTPS access to the control UI, see
+# kubernetes_manifest.openclaw_httproute below) - nothing else in the
 # cluster, even another pod in this same namespace, should be able to
 # reach it. Both run in different namespaces from this one ("openclaw"),
 # so each needs a namespace_selector alongside its own pod_selector
@@ -756,18 +754,11 @@ resource "kubernetes_network_policy_v1" "openclaw_ingress" {
           }
         }
       }
-      from {
-        namespace_selector {
-          match_labels = {
-            "kubernetes.io/metadata.name" = "ingress-traefik"
-          }
-        }
-      }
-      # Traefik runs with hostNetwork: true, so its requests come from a
-      # node IP, which a namespace_selector never matches (Kubernetes
-      # NetworkPolicy semantics for host-network pods). Found when
-      # enabling Calico enforcement: only Traefik on the
-      # same node as OpenClaw would still have got through. Same node
+      # The public Envoy runs with hostNetwork: true, so its requests
+      # come from a node IP, which a namespace_selector never matches
+      # (Kubernetes NetworkPolicy semantics for host-network pods). Found
+      # (with Traefik, same setup) when enabling Calico enforcement: only
+      # the proxy on the same node as OpenClaw would still have got through. Same node
       # IP list as trusted_proxies_json above, refreshed on every apply
       # of this state - re-apply after nodes are replaced. Also admits
       # other host-network processes on the nodes, as trustedProxies
@@ -873,31 +864,19 @@ resource "kubernetes_network_policy_v1" "openclaw_egress" {
 
 # ---------------------------------------------------------------------------
 # Public HTTPS access to OpenClaw's own gateway/control UI
-# (openclaw.<dns-zone>) - same Traefik IngressRoute + cert-manager
-# Certificate pattern as Grafana's (observability-stack-crs), skipped
-# entirely when cert-manager isn't configured yet (README A6), same
-# guard that pattern already uses - the ClusterIssuer these reference
-# doesn't exist without it. Unlike Grafana's own pair, both manifests
-# live directly in this state rather than a separate *-crs one: the
-# ClusterIssuer/CRDs they depend on are already guaranteed to exist by
-# the time this state applies (this job's own "deploy-aiops" stage runs
-# after deploy:observability-stack, not alongside its first-ever
-# install), so there's no CRD-ordering problem to split across two
-# states the way observability-stack/observability-stack-crs originally
-# had.
+# (openclaw.<dns-zone>) - an HTTPRoute on the public Gateway
+# (observability-stack-crs), which terminates TLS with the zone's wildcard
+# certificate. Skipped when cert-manager isn't configured (README A6):
+# without the certificate the HTTPS listener stays unresolved.
 # ---------------------------------------------------------------------------
 
-resource "kubernetes_manifest" "openclaw_cert" {
+resource "kubernetes_manifest" "openclaw_httproute" {
   count = var.cert_manager_client_id != "" ? 1 : 0
 
-  manifest = yamldecode(templatefile("${path.module}/../../../k8s/ingress/openclaw-cert.yaml", { dns_zone_name = var.dns_zone_name }))
-}
-
-resource "kubernetes_manifest" "openclaw_ingressroute" {
-  count = var.cert_manager_client_id != "" ? 1 : 0
-
-  manifest   = yamldecode(templatefile("${path.module}/../../../k8s/ingress/openclaw-ingressroute.yaml", { dns_zone_name = var.dns_zone_name }))
-  depends_on = [kubernetes_manifest.openclaw_cert]
+  manifest = yamldecode(replace(file("${path.module}/../../../platform/gateway/openclaw-httproute.yml"), "dns-zone.invalid", var.dns_zone_name))
+  # The namespace is a literal in the YAML - without this, a fresh apply
+  # can submit the route before the namespace exists.
+  depends_on = [kubernetes_namespace_v1.openclaw]
 }
 
 resource "azurerm_dns_a_record" "openclaw" {
@@ -907,5 +886,5 @@ resource "azurerm_dns_a_record" "openclaw" {
   zone_name           = data.azurerm_dns_zone.main.name
   resource_group_name = var.resource_group_name
   ttl                 = 300
-  records             = [data.kubernetes_service_v1.traefik.status[0].load_balancer[0].ingress[0].ip]
+  records             = [data.kubernetes_service_v1.envoy_public.status[0].load_balancer[0].ingress[0].ip]
 }

@@ -1,0 +1,16 @@
+---
+# One certificate for every public host of the zone, held next to the
+# Gateway that terminates TLS (gateway-public.yml). DNS-01 via Azure DNS
+# (cluster-issuer-azuredns.yml), which allows wildcard names.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wildcard-tls
+  namespace: envoy-gateway-system
+spec:
+  secretName: wildcard-tls
+  issuerRef:
+    name: letsencrypt-azuredns
+    kind: ClusterIssuer
+  dnsNames:
+    - "*.${dns_zone_name}"

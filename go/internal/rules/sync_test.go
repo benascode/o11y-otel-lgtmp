@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
 )
 
 // A broken rules file must stop the sync before any request - it must
@@ -25,7 +27,7 @@ func TestDesiredRejectsBrokenFiles(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, "4711-prod"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "4711-prod", "x.yaml"), []byte(c.content), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "4711-prod", "x.yml"), []byte(c.content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, err := desired(dir); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -37,11 +39,11 @@ func TestDesiredRejectsBrokenFiles(t *testing.T) {
 // A rejected upsert must stop all deletes of that run.
 func TestSyncDeletesNothingAfterFailedUpsert(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "rules", "4711-prod")
+	dir := filepath.Join(root, repo.Rules, "4711-prod")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte("groups:\n  - name: renamed\n    rules: []\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "x.yml"), []byte("groups:\n  - name: renamed\n    rules: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	deletes := 0

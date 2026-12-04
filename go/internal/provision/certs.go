@@ -5,14 +5,16 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	. "github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
 )
 
 // writeClientCerts writes, per tenant, a three-resource chain rooted at
 // the shared internal-ca ClusterIssuer (NFR-04):
-//  1. intermediate-cas/<id>.yaml: the tenant's own intermediate CA,
-//  2. issuers/<id>.yaml: a namespaced Issuer backed by it,
-//  3. clients/<id>.yaml: the OTLP client certificate issued by (2).
+//  1. intermediate-cas/<id>.yml: the tenant's own intermediate CA,
+//  2. issuers/<id>.yml: a namespaced Issuer backed by it,
+//  3. clients/<id>.yml: the OTLP client certificate issued by (2).
 //
 // Each tenant's gateway receiver trusts only its own intermediate (its
 // tls.crt, not ca.crt - cert-manager propagates the shared root as
@@ -20,7 +22,7 @@ import (
 // receiver. Files of offboarded tenants are deleted: removing a
 // cert-manager resource really removes it, no tombstone needed.
 func (r *run) writeClientCerts() error {
-	base := filepath.Join(r.root, "tls-certs")
+	base := filepath.Join(r.root, repo.TLSCerts)
 	dirs := map[string]string{
 		"intermediate": filepath.Join(base, "intermediate-cas"),
 		"issuer":       filepath.Join(base, "issuers"),
@@ -75,7 +77,7 @@ func (r *run) writeClientCerts() error {
 			)),
 		)
 		for kind, n := range map[string]any{"intermediate": intermediate, "issuer": issuer, "client": client} {
-			if err := r.write(filepath.Join(dirs[kind], id+".yaml"), header, Node(n)); err != nil {
+			if err := r.write(filepath.Join(dirs[kind], id+".yml"), header, Node(n)); err != nil {
 				return err
 			}
 		}
@@ -83,12 +85,12 @@ func (r *run) writeClientCerts() error {
 
 	removed := 0
 	for _, kind := range []string{"intermediate", "issuer", "client"} {
-		files, err := filepath.Glob(filepath.Join(dirs[kind], "*.yaml"))
+		files, err := filepath.Glob(filepath.Join(dirs[kind], "*.yml"))
 		if err != nil {
 			return err
 		}
 		for _, f := range files {
-			if !current[strings.TrimSuffix(filepath.Base(f), ".yaml")] {
+			if !current[strings.TrimSuffix(filepath.Base(f), ".yml")] {
 				if err := r.remove(f); err != nil {
 					return err
 				}

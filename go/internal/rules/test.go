@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	. "github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
@@ -20,14 +22,14 @@ import (
 // sync with ci/images/Dockerfile.
 const PromtoolImage = "prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06"
 
-// promtool runs promtool with every .yaml argument relative to mount.
+// promtool runs promtool with every .yml argument relative to mount.
 func promtool(mount string, args ...string) (string, error) {
 	var cmd *exec.Cmd
 	if p, err := exec.LookPath("promtool"); err == nil {
 		full := make([]string, len(args))
 		for i, a := range args {
 			full[i] = a
-			if strings.HasSuffix(a, ".yaml") {
+			if strings.HasSuffix(a, ".yml") {
 				full[i] = filepath.Join(mount, a)
 			}
 		}
@@ -35,7 +37,7 @@ func promtool(mount string, args ...string) (string, error) {
 	} else {
 		full := []string{"run", "--rm", "-v", mount + ":/m:ro", "--entrypoint", "promtool", PromtoolImage}
 		for _, a := range args {
-			if strings.HasSuffix(a, ".yaml") {
+			if strings.HasSuffix(a, ".yml") {
 				a = "/m/" + a
 			}
 			full = append(full, a)
@@ -74,7 +76,7 @@ func replaceName(expr, name, repl string) string {
 }
 
 // calendarTest builds a promtool test file for a tenant's "calendar"
-// recording rules at the real dates in tests/calendar-cases.yaml:
+// recording rules at the real dates in tests/calendar-cases.yml:
 // promtool unit tests start at the Unix epoch, so each formula is inlined
 // with the case's timestamp in place of time() and checked as an
 // expression test.
@@ -82,7 +84,7 @@ func calendarTest(casesFile string) (*yaml.Node, error) {
 	tenantDir := filepath.Dir(filepath.Dir(casesFile))
 	type rule struct{ record, expr string }
 	var rules []rule
-	files, _ := filepath.Glob(filepath.Join(tenantDir, "*.yaml"))
+	files, _ := filepath.Glob(filepath.Join(tenantDir, "*.yml"))
 	sort.Strings(files)
 	for _, f := range files {
 		var doc struct {
@@ -168,12 +170,12 @@ func calendarTest(casesFile string) (*yaml.Node, error) {
 	return Map(KV("rule_files", Seq()), KV("evaluation_interval", "1m"), KV("tests", tests)), nil
 }
 
-// Test checks the rules under rules/: promtool check rules on every rule
+// Test checks the rules under observability/rules/: promtool check rules on every rule
 // file (Mimir's source_tenants field stripped first), promtool test rules
-// on rules/<tenant>/tests/*.test.yaml, and the calendar cases. It returns
+// on observability/rules/<tenant>/tests/*.test.yml, and the calendar cases. It returns
 // false if anything failed.
 func Test(root string, log io.Writer) (bool, error) {
-	rulesDir := filepath.Join(root, "rules")
+	rulesDir := filepath.Join(root, repo.Rules)
 	tmp, err := os.MkdirTemp("", "o11yctl-rules-")
 	if err != nil {
 		return false, err
@@ -184,8 +186,8 @@ func Test(root string, log io.Writer) (bool, error) {
 		return false, err
 	}
 	mirror := filepath.Join(tmp, "rules")
-	ruleFiles, _ := filepath.Glob(filepath.Join(rulesDir, "*", "*.yaml"))
-	testFiles, _ := filepath.Glob(filepath.Join(rulesDir, "*", "tests", "*.yaml"))
+	ruleFiles, _ := filepath.Glob(filepath.Join(rulesDir, "*", "*.yml"))
+	testFiles, _ := filepath.Glob(filepath.Join(rulesDir, "*", "tests", "*.yml"))
 	sort.Strings(ruleFiles)
 	sort.Strings(testFiles)
 	var checked []string
@@ -228,21 +230,21 @@ func Test(root string, log io.Writer) (bool, error) {
 	if err != nil {
 		ok = false
 	}
-	tests, _ := filepath.Glob(filepath.Join(mirror, "*", "tests", "*.test.yaml"))
+	tests, _ := filepath.Glob(filepath.Join(mirror, "*", "tests", "*.test.yml"))
 	sort.Strings(tests)
 	for _, t := range tests {
 		rel, _ := filepath.Rel(mirror, t)
 		out, err := promtool(mirror, "test", "rules", filepath.ToSlash(rel))
 		report(log, filepath.ToSlash(rel), out, err, &ok)
 	}
-	cases, _ := filepath.Glob(filepath.Join(rulesDir, "*", "tests", "calendar-cases.yaml"))
+	cases, _ := filepath.Glob(filepath.Join(rulesDir, "*", "tests", "calendar-cases.yml"))
 	sort.Strings(cases)
 	for _, c := range cases {
 		test, err := calendarTest(c)
 		if err != nil {
 			return false, err
 		}
-		name := "calendar-" + filepath.Base(filepath.Dir(filepath.Dir(c))) + ".test.yaml"
+		name := "calendar-" + filepath.Base(filepath.Dir(filepath.Dir(c))) + ".test.yml"
 		if err := WriteFile(filepath.Join(tmp, name), "", test); err != nil {
 			return false, err
 		}

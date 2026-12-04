@@ -1,0 +1,59 @@
+---
+# Envoy settings of the public Gateway (gateway-public.yml).
+#
+# Service: ClusterIP only. The internet-facing LoadBalancer is
+# kubernetes_service_v1.envoy_public (terraform/environments/
+# observability-stack) - a fixed name and IP for the DNS records, created
+# before this Gateway exists, with externalTrafficPolicy: Local so the
+# real client IP reaches Envoy (no kube-proxy SNAT across nodes).
+#
+# hostNetwork: Envoy forwards from its node's IP, the one identity that
+# is disjoint from every regular pod IP under Azure CNI (nodes and pods
+# share one flat subnet). OpenClaw's gateway.trustedProxies and its
+# NetworkPolicy trust exactly the node IPs (terraform/environments/
+# aiops/main.tf); trusting a whole CIDR would also trust ordinary pods.
+# dnsPolicy has to change with it, or the pod loses cluster DNS.
+# Listeners below port 1024 bind 10000 higher (Envoy Gateway's port
+# shift, no NET_BIND_SERVICE needed): 80 -> 10080, 443 -> 10443 on the
+# node.
+#
+# Two replicas, at most one per node (hostNetwork ports): a rollout
+# replaces one pod at a time (no surge - a second pod could not bind the
+# ports on the same node) while the other keeps serving.
+#
+# preStop host 127.0.0.1: for hostNetwork pods kubelet cannot resolve the
+# pod address of the drain hook (kubernetes/kubernetes#134285) - without
+# it Envoy exits without draining (Envoy Gateway docs, graceful shutdown,
+# "hostNetwork deployments").
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: public
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+      envoyDeployment:
+        replicas: 2
+        strategy:
+          type: RollingUpdate
+          rollingUpdate:
+            maxSurge: 0
+            maxUnavailable: 1
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  hostNetwork: true
+                  dnsPolicy: ClusterFirstWithHostNet
+                  containers:
+                    - name: envoy
+                      lifecycle:
+                        preStop:
+                          httpGet:
+                            host: 127.0.0.1

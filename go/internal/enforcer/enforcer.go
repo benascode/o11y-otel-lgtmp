@@ -1,5 +1,5 @@
 // Package enforcer enforces the per-tenant, per-signal daily ingestion
-// budgets (helm/values/ingestion-daily-budgets.yaml). It runs every two
+// budgets (platform/helm/ingestion-daily-budgets.yml). It runs every two
 // minutes as a CronJob:
 //
 //  1. It measures each tenant's usage since local midnight (Europe/Zurich)
@@ -93,7 +93,7 @@ func Targets(rateMB, burstMB float64) map[string]Target {
 	}
 }
 
-// Budgets is the content of ingestion-daily-budgets.yaml.
+// Budgets is the content of ingestion-daily-budgets.yaml (platform/helm/ingestion-daily-budgets.yml, mounted under the ConfigMap key).
 type Budgets struct {
 	Tenants        map[string]map[string]int64
 	GenericRateMB  float64

@@ -16,9 +16,9 @@ import (
 func TestRoundTripRepositoryFiles(t *testing.T) {
 	repo := filepath.Join("..", "..", "..")
 	n := 0
-	for _, dir := range []string{"manifests", "collector-gateway", "helm/values", "rules", "services"} {
+	for _, dir := range []string{"observability/manifests", "platform/collector-gateway", "platform/helm", "observability/rules", "observability/services"} {
 		err := filepath.WalkDir(filepath.Join(repo, dir), func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".yaml") {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".yml") {
 				return err
 			}
 			data, err := os.ReadFile(p)

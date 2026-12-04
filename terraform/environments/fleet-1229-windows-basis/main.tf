@@ -1,8 +1,5 @@
-# Terraform-managed replacement for scripts/fleet-1229-windows-basis.sh's
-# `az vm create` - see terraform/modules/client-vm's own comment for the
-# full reasoning (naming compatibility with the downstream fleet-4722/
-# destroy-fleet-1229 scripts, ephemeral admin password since all access
-# happens via `az vm run-command`).
+# Fleet 1229 (Windows Server Basis): the Windows VM vm-windows-demo - see
+# terraform/modules/client-vm's own comment.
 
 data "azurerm_subnet" "clients" {
   name                 = "clients-subnet"

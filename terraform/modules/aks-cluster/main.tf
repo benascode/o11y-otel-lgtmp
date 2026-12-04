@@ -1,6 +1,6 @@
 # Corresponds to README step 1 (az aks create), but with our own VNet instead
 # of the default VNet that AKS creates automatically (see networking module).
-# Existing finding, not yet assessed - see .trivyignore.yaml's header.
+# Existing finding, not yet assessed - see ci/security/trivyignore.yml's header.
 #trivy:ignore:AZU-0041
 #trivy:ignore:AZU-0042
 #trivy:ignore:AZU-0043

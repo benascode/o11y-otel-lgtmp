@@ -1,7 +1,7 @@
 # Pre-built CI images for this pipeline's azure-cli-based jobs - replaces
 # the per-run tdnf/curl bootstrap the `.install_tools`/`.install_terraform`/
 # `.install_ansible`/`.install_ansible_windows` templates used to do inside
-# every single job (see .gitlab-ci.yml's own git history). Found live:
+# every single job (see ci/gitlab/gitlab-ci.yml's own git history). Found live:
 # `tdnf install git` alone pulled in ~60 Perl packages (~25.6 MB download,
 # ~60 MB installed) on every job run, purely to silence a cosmetic
 # get-helm-3 warning this repo never actually triggers (no `helm plugin
@@ -10,7 +10,7 @@
 # `demo:uc1-break` run: 2:38 total, nearly all of it this bootstrap.
 #
 # Four named build targets, layered so common tools are shared - built/
-# pushed by the `build:ci-image-*` jobs in .gitlab-ci.yml (stage
+# pushed by the `build:ci-image-*` jobs in ci/gitlab/gitlab-ci.yml (stage
 # "ci-images", only on a real change to this file):
 #
 #   base             kubectl + helm on top of the azure-cli image
@@ -21,7 +21,7 @@
 # Every job that previously referenced `.install_tools`/`.install_ssh`/
 # `.install_terraform`/`.install_ansible`/`.install_ansible_windows` now
 # just uses the matching image below instead - see that job's own
-# `image:` line in .gitlab-ci.yml. `.setup_kubeconfig` (az login/az aks
+# `image:` line in ci/gitlab/gitlab-ci.yml. `.setup_kubeconfig` (az login/az aks
 # get-credentials) is NOT covered here - it's dynamic per-job
 # authentication, not a package install, and stays a runtime script step
 # in every consuming job, unchanged.
@@ -44,17 +44,18 @@ FROM mcr.microsoft.com/azure-cli:2.94.0-azurelinux4.0@sha256:df1210250a9ef6ff3a3
 # checked against the SHA256 file published with that release - no
 # `curl | bash` installer. The checksums are fetched, not hard-coded, so
 # a version bump is a one-line ARG change. tar/gzip
-# unpack the helm archive (gzip is not in the Azure Linux 4 image); gawk:
-# awk in the CI job scripts. kubectl 1.37: AKS runs 1.36, within
-# kubectl's +/-1 minor version-skew policy. helm 4: the Terraform helm
-# provider embeds its own helm library; this CLI is only used by
-# tenants:rollout (helm get metadata / helm upgrade --reuse-values).
+# unpack the helm archive (gzip is not in the Azure Linux 4 image).
+# kubectl 1.37: AKS runs 1.36, within kubectl's +/-1 minor version-skew
+# policy. helm 4: the Terraform helm provider embeds its own helm
+# library; this CLI is only used by `o11yctl tenants rollout` (helm get
+# metadata). pipefail: a failed checksum download fails the build.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG KUBECTL_VERSION=1.37.3
 ARG HELM_VERSION=4.3.2
+WORKDIR /tmp
 RUN tdnf -y upgrade \
-    && tdnf install -y tar gzip gawk \
+    && tdnf install -y tar gzip \
     && tdnf clean all \
-    && cd /tmp \
     && curl -fsSLO "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl" \
     && echo "$(curl -fsSL "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256")  kubectl" | sha256sum -c - \
     && install -m 0755 kubectl /usr/local/bin/kubectl \
@@ -63,12 +64,14 @@ RUN tdnf -y upgrade \
     && tar -xzf "helm-v${HELM_VERSION}-linux-amd64.tar.gz" linux-amd64/helm \
     && install -m 0755 linux-amd64/helm /usr/local/bin/helm \
     && rm -rf /tmp/kubectl /tmp/helm-*.tar.gz /tmp/linux-amd64
+WORKDIR /
 
 FROM base AS terraform
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG TERRAFORM_VERSION=1.17.3
+WORKDIR /tmp
 RUN tdnf install -y unzip \
-    && cd /tmp \
     && curl -fsSLO "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip" \
     && curl -fsSL "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_SHA256SUMS" \
       | grep " terraform_${TERRAFORM_VERSION}_linux_amd64.zip$" | sha256sum -c - \
@@ -76,6 +79,7 @@ RUN tdnf install -y unzip \
     && unzip -q /tmp/terraform.zip -d /usr/local/bin \
     && rm -f /tmp/terraform.zip \
     && tdnf clean all
+WORKDIR /
 
 # G03/G04: Sloth (OpenSLO -> Prometheus rules) and promtool (rule checks
 # and unit tests), copied from their pinned official images instead of
@@ -99,7 +103,7 @@ FROM terraform AS ansible-linux
 # on, breaking `az login`/`az aks get-credentials` in every job that
 # uses this image (every one of them, via .setup_kubeconfig). A
 # Dockerfile build DOES have a shared/reused interpreter to protect
-# after all - same reasoning .gitlab-ci.yml's own job-level pip-install
+# after all - same reasoning ci/gitlab/gitlab-ci.yml's own job-level pip-install
 # convention already uses (every *job* that runs "pip install" creates
 # a venv first, see that file's top-of-file comment), just applied at
 # image-build time instead. PATH is extended via ENV so consuming jobs
@@ -116,15 +120,15 @@ FROM terraform AS ansible-linux
 # installed... No matching packages") - Azure Linux's python3 bundles
 # the venv module in the core package already, so `python3 -m venv`
 # just works without it.
-# ansible-core==2.22.0 - latest stable on PyPI as of this pin (bumped
+# ansible-core==2.22.1 - latest stable on PyPI as of this pin (bumped
 # from the 2.21.3 a live build of this image originally resolved via
-# Kaniko's own log - see the header comment above for why that
+# the image build's own log - see the header comment above for why that
 # original pin couldn't be read from a past job's log instead).
 RUN tdnf install -y openssh-clients python3-pip \
     && tdnf clean all \
     && python3 -m venv /opt/ansible-venv \
     && /opt/ansible-venv/bin/pip install --quiet --upgrade pip \
-    && /opt/ansible-venv/bin/pip install ansible-core==2.22.0
+    && /opt/ansible-venv/bin/pip install ansible-core==2.22.1
 ENV PATH="/opt/ansible-venv/bin:${PATH}"
 
 FROM terraform AS ansible-windows
@@ -138,7 +142,7 @@ FROM terraform AS ansible-windows
 # deploy-instrumentations:1229-windows-basis after every bump; 3.7.0 is
 # the last version confirmed working with ansible-core 2.21.
 # Same no-python3-venv-package note as ansible-linux above.
-# ansible-core==2.22.0/pywinrm==0.5.0 - same live-verified pin as
+# ansible-core==2.22.1/pywinrm==0.5.0 - same live-verified pin as
 # ansible-linux's own ansible-core comment. certifi pinned explicitly:
 # pywinrm pulls it in via requests, and the resolved version carried a
 # CRITICAL advisory (trivy, fixed in 2026.10.18).
@@ -148,6 +152,6 @@ RUN tdnf install -y python3-pip \
     && tdnf clean all \
     && python3 -m venv /opt/ansible-venv \
     && /opt/ansible-venv/bin/pip install --quiet --upgrade pip \
-    && /opt/ansible-venv/bin/pip install ansible-core==2.22.0 pywinrm==0.5.0 certifi==2026.10.23 \
+    && /opt/ansible-venv/bin/pip install ansible-core==2.22.1 pywinrm==0.5.0 certifi==2026.11.20 \
     && /opt/ansible-venv/bin/ansible-galaxy collection install ansible.windows:3.9.2 --force -p /usr/share/ansible/collections
 ENV PATH="/opt/ansible-venv/bin:${PATH}"

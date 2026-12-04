@@ -49,4 +49,5 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
-      - run: ci/scripts/platform.sh infra plan
+      - uses: ./.github/actions/o11yctl
+      - run: o11yctl platform infra plan

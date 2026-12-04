@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	. "github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
@@ -132,23 +134,23 @@ func tombstoneConfigMap(id string) (*yaml.Node, error) {
 }
 
 // writeDatasources gives every tenant its own datasource quartet, pinned
-// to it via X-Scope-OrgID - one ConfigMap per tenant in datasources/,
+// to it via X-Scope-OrgID - one ConfigMap per tenant in observability/datasources/,
 // picked up by Grafana's datasource sidecar. File names are
-// <system_id>-<slug>-<env>.yaml; the tenant is read back from
+// <system_id>-<slug>-<env>.yml; the tenant is read back from
 // metadata.name, never from the file name. An offboarded tenant's file
 // becomes a tombstone in place; a file under an outdated name (system
 // re-onboarded under a new name) is removed.
 func (r *run) writeDatasources() error {
-	dir := filepath.Join(r.root, "datasources")
+	dir := filepath.Join(r.root, repo.Datasources)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	current := map[string]string{} // tenant ID -> file name
 	for _, t := range r.tenants {
-		current[t.ID] = fmt.Sprintf("%s-%s-%s.yaml", t.SystemID, Slugify(t.Name), t.Env)
+		current[t.ID] = fmt.Sprintf("%s-%s-%s.yml", t.SystemID, Slugify(t.Name), t.Env)
 	}
 
-	existing, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	existing, err := filepath.Glob(filepath.Join(dir, "*.yml"))
 	if err != nil {
 		return err
 	}

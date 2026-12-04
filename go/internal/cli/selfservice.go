@@ -67,8 +67,18 @@ with "request", from the self-service issue form or a workflow input.`,
 	req := &cobra.Command{
 		Use:   "request",
 		Short: "Run a request given as JSON (--request) or in an issue event (--event)",
-		Args:  cobra.NoArgs,
+		Long: `request runs a self-service request given as JSON (--request) or in a
+GitHub issues event (--event). Without either flag inside GitHub Actions,
+an issues event uses $GITHUB_EVENT_PATH and any other event $REQUEST.`,
+		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if event == "" && request == "" && os.Getenv("GITHUB_ACTIONS") == "true" {
+				if os.Getenv("GITHUB_EVENT_NAME") == "issues" {
+					event = os.Getenv("GITHUB_EVENT_PATH")
+				} else {
+					request = os.Getenv("REQUEST")
+				}
+			}
 			if (event == "") == (request == "") {
 				return fmt.Errorf("exactly one of --event or --request is required")
 			}

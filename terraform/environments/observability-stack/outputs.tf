@@ -15,9 +15,9 @@ output "pyroscope_internal_ip" {
 }
 
 # NFR-04 mTLS - read by every VM instrumentation job (1229, 1286, 4711,
-# 4722) for `ansible-playbook -e traefik_otlp_ip=...`: the per-tenant
-# SNI-routed mTLS entrypoint (kubernetes_service_v1.traefik_otlp_internal).
+# 4722) for `ansible-playbook -e otlp_mtls_ip=...`: the per-tenant
+# SNI-routed mTLS entrypoint (kubernetes_service_v1.otlp_mtls_internal).
 # The old unencrypted gateway_internal_ip:4317 path is gone (F03).
-output "traefik_otlp_ip" {
-  value = kubernetes_service_v1.traefik_otlp_internal.status[0].load_balancer[0].ingress[0].ip
+output "otlp_mtls_ip" {
+  value = kubernetes_service_v1.otlp_mtls_internal.status[0].load_balancer[0].ingress[0].ip
 }

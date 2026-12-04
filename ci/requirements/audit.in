@@ -1,3 +1,0 @@
-# Top-level dependency of validate:python-deps (.gitlab-ci.yml).
-# Edit this file, then regenerate the .txt - see README.md in this directory.
-pip-audit

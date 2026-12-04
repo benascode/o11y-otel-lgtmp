@@ -1,6 +1,6 @@
 # o11yctl for the in-cluster CronJobs (budget enforcer, storage usage):
 # a static binary on distroless, running as non-root. Built from this
-# directory; the tag is ci/scripts/o11yctl-image.sh's hash of the source.
+# directory; the tag is `o11yctl ci image-tag`, a hash of the source.
 FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
 WORKDIR /src
 COPY go.mod go.sum ./

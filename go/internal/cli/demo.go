@@ -2,11 +2,13 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/demo"
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/ops"
 )
 
 func (a *app) demoCommand() *cobra.Command {
@@ -47,5 +49,19 @@ func (a *app) demoCommand() *cobra.Command {
 	f.IntVar(&o.Workers, "workers", 8, "concurrent pushers (no gain past ~8)")
 
 	cmd.AddCommand(uc3, uc4)
+	for _, sc := range ops.Scenarios {
+		cmd.AddCommand(&cobra.Command{
+			Use:   sc,
+			Short: "Demo use case " + strings.ToUpper(sc[:3]) + ": " + strings.TrimPrefix(sc[3:], "-"),
+			Args:  cobra.NoArgs,
+			RunE: func(c *cobra.Command, _ []string) error {
+				r, err := a.runner()
+				if err != nil {
+					return err
+				}
+				return r.Demo(c.Context(), sc)
+			},
+		})
+	}
 	return cmd
 }

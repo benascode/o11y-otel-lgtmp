@@ -19,8 +19,8 @@ math still matches `go/internal/provision/overrides.go`; not updated since it's 
 longer on the real path.
 
 Two ways to submit any request: the **self-service form**
-([`form/index.html`](../form/index.html), published via GitLab Pages -
-the `pages` job in [`.gitlab-ci.yml`](../.gitlab-ci.yml), runs on every
+([`observability/onboarding-form/index.html`](../observability/onboarding-form/index.html), published via GitLab Pages -
+the `pages` job in [`ci/gitlab/gitlab-ci.yml`](../ci/gitlab/gitlab-ci.yml), runs on every
 push to `main`; see Deploy > Pages in the project for the current URL
 and access-control setting, defaults to project-members-only) or the
 **create-pipeline API** with your own GitLab token. The form holds no
@@ -89,13 +89,13 @@ under Merge checks (Settings > Merge requests) - blocks merging if
 And the same **provisioning + rollout**. [`go/internal/provision`](../go/internal/provision)
 reconciles **every** manifest (not just the one that changed, a full
 idempotent recompute): per-tenant Mimir/Loki/Tempo/Pyroscope ingestion
-limits (`helm/values/*-tenant-overrides.yaml`) and daily budgets
-(`helm/values/ingestion-daily-budgets.yaml`), one dashboard per system
+limits (`platform/helm/*-tenant-overrides.yml`) and daily budgets
+(`platform/helm/ingestion-daily-budgets.yml`), one dashboard per system
 (`go/internal/dashboard`), one Grafana datasource
-ConfigMap per tenant (`datasources/<tenant_id>.yaml`, a
+ConfigMap per tenant (`observability/datasources/<tenant_id>.yml`, a
 `deleteDatasources` tombstone after offboarding), the per-tenant mTLS
-CA/Issuer/client certificate (`tls-certs/`), and the gateway's tenant
-allowlist (`collector-gateway/otel-gateway-collector.yaml`'s
+CA/Issuer/client certificate (`platform/tls-certs/`), and the gateway's tenant
+allowlist (`platform/collector-gateway/otel-gateway-collector.yml`'s
 `filter/reject_unknown_tenants` processor - see
 [Multi-Tenancy](setup.md#b9-multi-tenancy-onboarding)). **Every** tenant is
 included, 4087 (the platform itself) as well - no special-casing.
@@ -109,7 +109,7 @@ so the reviewer sees exactly what will be rolled out. `provision:check`
 don't match the manifests - for a hand-written MR, or one rebased onto a
 newer `main`, run `o11yctl provision` and commit the result.
 After the merge, `tenants:apply` (every push to `main` touching
-`manifests/`) re-checks current `main` the same way (fail-closed: the
+`observability/manifests/`) re-checks current `main` the same way (fail-closed: the
 cluster never gets a state that isn't in git) and hands the files to
 `tenants:rollout` in the same pipeline, which rolls them out to the live
 cluster (`helm upgrade` + `terraform apply`). The pipeline pushes
@@ -155,14 +155,14 @@ JSON
 
 Applications additionally need `variables[PLATFORM_REFS_JSON]` (a JSON
 array of platform System IDs, e.g. `'["1286"]'`) - see
-[`manifests/schema.json`](../manifests/schema.json) for the full field
+[`observability/manifests/schema.json`](../observability/manifests/schema.json) for the full field
 reference.
 
 The `tenants:create-mr` job (see
 [`go/internal/selfservice`](../go/internal/selfservice))
 turns the submitted fields into a manifest, validates it against [the
-schema](../manifests/schema.json), and opens an MR - one new file under
-`manifests/platforms/` or `manifests/applications/`, nothing else
+schema](../observability/manifests/schema.json), and opens an MR - one new file under
+`observability/manifests/platforms/` or `observability/manifests/applications/`, nothing else
 touched.
 
 ### Update
@@ -225,7 +225,7 @@ The `tenants:offboarding-mr` job (see
 gated on `$OFFBOARDING_SYSTEM_ID` specifically, so the same request
 can only ever start this job or `tenants:create-mr` above, never
 both/neither - finds the existing manifest by System ID under
-`manifests/{platforms,applications}/` and opens an MR that deletes it.
+`observability/manifests/{platforms,applications}/` and opens an MR that deletes it.
 Once merged, the removal drops the tenant's ingestion-budget override,
 deletes its dashboard file outright (`cleanup_orphaned_dashboards()` in
 `go/internal/provision` - unlike datasources, dashboard provisioning

@@ -2,19 +2,19 @@
 # Total storage budget: 300 GB (10 GB/day x 30 days)
 # Avg ingestion rate: 0.1185 MB/s, Peak (x5): 0.5926 MB/s
 
-## Loki (loki-values.yaml -> loki.runtimeConfig.overrides)
+## Loki (loki-values.yml -> loki.runtimeConfig.overrides)
 "checkout-prod":
   ingestion_rate_mb: 0.5926
   ingestion_burst_size_mb: 1.1852
   retention_period: 720h
 
-## Tempo (tempo-values.yaml -> globalOverrides.perTenantOverrides)
+## Tempo (tempo-values.yml -> globalOverrides.perTenantOverrides)
 checkout-prod:
   ingestion:
     rate_limit_bytes: 621386
     burst_size_bytes: 1242772
 
-## Mimir (mimir-values.yaml -> runtimeConfig.overrides, top-level)
+## Mimir (mimir-values.yml -> runtimeConfig.overrides, top-level)
 # Note: Mimir limits by series/samples, not bytes.
 # Values here are a rough approximation - calibrate with real series counts if needed.
 "checkout-prod":

@@ -11,24 +11,24 @@ on:  # yamllint disable-line rule:truthy
   push:
     branches: [main]
     paths:
-      - manifests/**
-      - helm/values/*-tenant-overrides.yaml
-      - helm/values/ingestion-daily-budgets.yaml
-      - collector-gateway/otel-gateway-collector.yaml
-      - instrumentation/platforms/4087-container-platform/config.yaml
-      - rules/**
-      - slo/**
-      - services/**
-      - datasources/**
-      - dashboards/**
-      - tls-certs/**
+      - observability/manifests/**
+      - platform/helm/*-tenant-overrides.yml
+      - platform/helm/ingestion-daily-budgets.yml
+      - platform/collector-gateway/otel-gateway-collector.yml
+      - observability/instrumentation/platforms/4087-container-platform/config.yml
+      - observability/rules/**
+      - observability/slo/**
+      - observability/services/**
+      - observability/datasources/**
+      - observability/dashboards/**
+      - platform/tls-certs/**
   workflow_dispatch:
 
 permissions: {}
 
 # Whole runs are serialized, so the run left waiting is always the one
 # for the newest push (a newer run replaces an older pending one).
-# Together with the guard in ci/scripts/tenants-rollout.sh an older main
+# Together with the guard in `o11yctl tenants rollout` an older main
 # never overwrites a newer one.
 concurrency:
   group: tenants-rollout
@@ -50,9 +50,9 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/o11yctl
       - run: o11yctl provision --check
-      # Newest-wins guard of the rollout (see ci/scripts/tenants-rollout.sh)
+      # Newest-wins guard of the rollout (see o11yctl tenants rollout)
       - id: order
-        run: echo "commit_order=$(git rev-list --count --first-parent HEAD)" | tee -a "$GITHUB_OUTPUT"
+        run: o11yctl ci commit-order
 
   rollout:
     name: 2 Roll out
@@ -92,11 +92,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
-      - uses: ./.github/actions/o11yctl
-      - run: ci/scripts/tenants-rollout.sh
+      - run: o11yctl tenants rollout
       - name: Clean up workspace
         if: always()
-        run: ci/scripts/cleanup.sh
+        run: o11yctl ci cleanup

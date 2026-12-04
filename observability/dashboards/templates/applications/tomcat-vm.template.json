@@ -1,0 +1,210 @@
+{
+  "title": "__SYSTEM_NAME__",
+  "uid": "system-__SYSTEM_ID__",
+  "tags": ["onboarding", "__SYSTEM_TYPE__"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "label": "Environment",
+        "type": "custom",
+        "query": "__ENV_OPTIONS__",
+        "current": {},
+        "multi": false,
+        "includeAll": false,
+        "hide": 0
+      },
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": "__DATASOURCE_MIMIR__",
+        "query": "label_values(jvm_thread_count, service_name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": { "text": "All", "value": "$__all" },
+        "description": "Filters the JVM panels below - matters once more than one instance of the app-server reports under this tenant."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "System",
+      "type": "text",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 7 },
+      "options": {
+        "mode": "markdown",
+        "content": "**__SYSTEM_NAME__** (`__SYSTEM_ID__`, type `__SYSTEM_TYPE__`)\n\nTenant: `__TENANT_ID__`\n\nOwner: __OWNER_TEAM__ (__OWNER_CONTACT__)\n\n__DEMO_NARRATIVE__"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Configured Ingestion Budget",
+      "type": "text",
+      "gridPos": { "x": 8, "y": 0, "w": 9, "h": 7 },
+      "options": {
+        "mode": "markdown",
+        "content": "__BUDGET_TABLE__\n\nRendered from the manifest at generation time - not a live query. See **Ingestion Budget Usage** alongside for the live percentage."
+      }
+    },
+    {
+      "id": 8,
+      "title": "Ingestion Budget Usage (per Signal)",
+      "description": "This tenant's real ingested volume since local midnight (Europe/Zurich), as a percentage of EACH signal's own daily budget - Metrics (Mimir), Logs (Loki), Traces (Tempo), Profiles (Pyroscope) each shown as its own line. Both values read directly from two gauges go/internal/enforcer pushes every 2 minutes (demo_ingestion_since_midnight, demo_ingestion_daily_budget) - no subtraction on this panel's own side (NFR-05 SECOND pre-test audit round, fixed here: this used to recompute \"current minus a separately-pushed day-start snapshot\" in this panel's OWN PromQL, independently of - and able to silently disagree with - the enforcer's own decision, with its own version of that script's pre-fix reset-insensitivity; both now read the exact same, already-correct value). Green below 80%, yellow 80-90%, red above 90%. Same formula as the Operator: Tenant Ingestion Budget dashboard's own panel, filtered to this one tenant. Queried via the Mimir-anonymous datasource, not __DATASOURCE_MIMIR__ - see README.md's Multi-Tenancy section for why (self-monitoring metrics land under the anonymous tenant).",
+      "type": "timeseries",
+      "datasource": "Mimir-anonymous",
+      "gridPos": { "x": 17, "y": 0, "w": 7, "h": 7 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 120,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 80 },
+              { "color": "red", "value": 90 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "single" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": false,
+          "expr": "100 * demo_ingestion_since_midnight{tenant=~\"__TENANT_ID__\"} / on(tenant, signal) demo_ingestion_daily_budget{tenant=~\"__TENANT_ID__\"}",
+          "legendFormat": "{{signal}}"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "title": "JVM Memory Usage",
+      "type": "timeseries",
+      "datasource": "__DATASOURCE_MIMIR__",
+      "gridPos": { "x": 0, "y": 7, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name, jvm_memory_type) (jvm_memory_used_bytes{service_name=~\"$service\"})",
+          "legendFormat": "{{service_name}} {{jvm_memory_type}}"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "JVM CPU Utilization",
+      "type": "timeseries",
+      "datasource": "__DATASOURCE_MIMIR__",
+      "gridPos": { "x": 12, "y": 7, "w": 6, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "jvm_cpu_recent_utilization_ratio{service_name=~\"$service\"}",
+          "legendFormat": "{{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "title": "JVM Threads",
+      "type": "stat",
+      "datasource": "__DATASOURCE_MIMIR__",
+      "gridPos": { "x": 18, "y": 7, "w": 6, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (jvm_thread_count{service_name=~\"$service\"})",
+          "legendFormat": "{{service_name}}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "title": "GC Load (time spent in GC)",
+      "description": "sum(rate(jvm_gc_duration_seconds_sum[...])) - the fraction of wall-clock time the JVM spends paused in garbage collection. Sustained values well above a few percent are worth investigating. Fixed 5m window, not $__rate_interval - found live (back when this was a separate jvm-middleware dashboard) that Mimir returns empty results for sum/max-by aggregations over a short rate() window on this tenant's high-cardinality JVM metrics (likely a query-sharding edge case), even though the bare unaggregated rate() works fine at any window size.",
+      "type": "timeseries",
+      "datasource": "__DATASOURCE_MIMIR__",
+      "gridPos": { "x": 0, "y": 15, "w": 24, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (rate(jvm_gc_duration_seconds_sum{service_name=~\"$service\"}[5m]))",
+          "legendFormat": "{{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 70,
+      "title": "Request Rate by Endpoint/Operation",
+      "description": "traces_spanmetrics_calls_total, generated automatically by Tempo's metrics-generator from real spans - no separate app instrumentation needed for this panel. Fixed 5m rate window (see GC Load's panel description for why a fixed window is used instead of $__rate_interval on span-derived metrics).",
+      "type": "timeseries",
+      "datasource": "__DATASOURCE_MIMIR__",
+      "gridPos": { "x": 0, "y": 23, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (span_name) (rate(traces_spanmetrics_calls_total[5m]))",
+          "legendFormat": "{{span_name}}"
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "title": "Request Latency (p95) by Endpoint/Operation",
+      "description": "Also derived automatically from real spans via traces_spanmetrics_latency_bucket.",
+      "type": "timeseries",
+      "datasource": "__DATASOURCE_MIMIR__",
+      "gridPos": { "x": 12, "y": 23, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket[5m])))",
+          "legendFormat": "{{span_name}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Recent Traces",
+      "description": "A table, not the \"traces\" panel type - found live that Grafana's traces panel silently renders zero rows when Tempo's search response omits durationMs (which it does for very fast, sub-millisecond traces, e.g. this app's HelloWorld-servlet-speed requests), even though the underlying data is there. A table shows the same rows regardless.",
+      "type": "table",
+      "datasource": "__DATASOURCE_TEMPO__",
+      "gridPos": { "x": 0, "y": 31, "w": 24, "h": 8 },
+      "targets": [
+        { "refId": "A", "queryType": "traceql", "query": "{} with (most_recent=true)", "limit": 20, "tableType": "traces" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Recent Logs",
+      "description": "Queries by service_name, not k8s_namespace_name - this application runs on a VM, not a Kubernetes pod. Includes both the app's own OTLP-pushed logs and the app-server's own log files (e.g. Tomcat's catalina.out/access log via the filelog/tomcat receiver in observability/instrumentation/middleware/tomcat/collector-config.yml, pushed straight to the gateway - not the platform's own collector) - both report under this same tenant now (previously split into a separate middleware tenant; merged since this app-server is only ever used by this one application).",
+      "type": "logs",
+      "datasource": "__DATASOURCE_LOKI__",
+      "gridPos": { "x": 0, "y": 39, "w": 24, "h": 8 },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [
+        { "refId": "A", "expr": "{service_name=~\".+\"}" }
+      ]
+    }
+  ]
+}

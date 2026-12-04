@@ -1,0 +1,36 @@
+---
+# NFR-04 mTLS: VNet-internal OTLP ingestion for the VMs, routed per
+# tenant by SNI. Passthrough - Envoy never terminates TLS here: it reads
+# the SNI from the ClientHello (sent in cleartext) and forwards the still
+# encrypted stream. The handshake, server certificate and client
+# certificate check stay end to end between the VM's collector and the
+# gateway's otlp/tenant-<id> receiver. One TLSRoute per tenant
+# (<tenant_id>.otlp.internal, terraform/environments/tenants) - a
+# synthetic routing key, never resolved via DNS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: otlp-mtls
+  namespace: envoy-gateway-system
+spec:
+  gatewayClassName: envoy
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: otlp-mtls
+  listeners:
+    - name: otlp
+      protocol: TLS
+      port: 14317
+      hostname: "*.otlp.internal"
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        kinds:
+          - kind: TLSRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability

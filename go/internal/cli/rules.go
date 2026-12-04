@@ -40,7 +40,7 @@ func (a *app) generateRules(root string, o rulesOptions) error {
 	if len(bad) > 0 {
 		return exitCode{code: 1, msg: "run `o11yctl rules generate` and commit the result"}
 	}
-	fmt.Fprintf(a.out, "rules/ up to date (%d generated files)\n", len(res.Files))
+	fmt.Fprintf(a.out, "observability/rules/ up to date (%d generated files)\n", len(res.Files))
 	return nil
 }
 
@@ -50,9 +50,9 @@ func (a *app) rulesCommand() *cobra.Command {
 	var o rulesOptions
 	gen := &cobra.Command{
 		Use:   "generate",
-		Short: "Generate rules/ from slo/, the manifests and services/",
-		Long: `generate writes rules/<tenant>/slo.yaml (from slo/<tenant>/*.yaml via Sloth),
-rules/<tenant>/status.yaml and rules/anonymous/business-services.yaml, and
+		Short: "Generate observability/rules/ from observability/slo/, the manifests and observability/services/",
+		Long: `generate writes observability/rules/<tenant>/slo.yml (from observability/slo/<tenant>/*.yml via Sloth),
+observability/rules/<tenant>/status.yml and observability/rules/anonymous/business-services.yml, and
 removes the rules and SLOs of tenants that are no longer onboarded.
 
 Sloth: --sloth, $SLOTH, sloth on PATH, else the pinned image via docker.`,
@@ -65,16 +65,16 @@ Sloth: --sloth, $SLOTH, sloth on PATH, else the pinned image via docker.`,
 			return a.generateRules(root, o)
 		},
 	}
-	gen.Flags().BoolVar(&o.check, "check", false, "exit 1 if rules/ is out of date")
-	gen.Flags().BoolVar(&o.noSLO, "no-slo", false, "keep the existing slo.yaml files (no Sloth needed)")
+	gen.Flags().BoolVar(&o.check, "check", false, "exit 1 if observability/rules/ is out of date")
+	gen.Flags().BoolVar(&o.noSLO, "no-slo", false, "keep the existing slo.yml files (no Sloth needed)")
 	gen.Flags().StringVar(&o.sloth, "sloth", "", "sloth binary")
 
 	test := &cobra.Command{
 		Use:   "test",
 		Short: "Check and unit-test the rules with promtool",
 		Long: `test runs promtool check rules on every rule file, promtool test rules on
-rules/<tenant>/tests/*.test.yaml, and evaluates the calendar rules at the
-dates in rules/<tenant>/tests/calendar-cases.yaml.
+observability/rules/<tenant>/tests/*.test.yml, and evaluates the calendar rules at the
+dates in observability/rules/<tenant>/tests/calendar-cases.yml.
 
 promtool: from PATH, else the pinned image via docker.`,
 		Args: cobra.NoArgs,
@@ -98,7 +98,7 @@ promtool: from PATH, else the pinned image via docker.`,
 	var dryRun bool
 	sync := &cobra.Command{
 		Use:   "sync",
-		Short: "Upload rules/ into the Mimir ruler (namespace \"repo\" per tenant)",
+		Short: "Upload observability/rules/ into the Mimir ruler (namespace \"repo\" per tenant)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := a.root()

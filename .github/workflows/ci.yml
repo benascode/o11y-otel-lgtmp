@@ -44,38 +44,16 @@ jobs:
       # yamllint is preinstalled on the GitHub-hosted Ubuntu image.
       - run: "yamllint -d '{extends: default, rules: {line-length: disable}}' ."
 
-  shell:
-    name: Shell
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - *checkout
-      - run: find . -name "*.sh" -not -path "./.git/*" -exec shellcheck {} +
-
-  python:
-    name: Python (ruff)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    container: &python python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
-    steps:
-      - *checkout
-      - run: |
-          python3 -m venv /tmp/venv && . /tmp/venv/bin/activate
-          pip install --quiet --upgrade pip
-          pip install --quiet -r ci/requirements/python-lint.txt
-          ruff check .
-
   ansible:
     name: Ansible
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    container: *python
+    container: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     steps:
       - *checkout
       - run: |
           python3 -m venv /tmp/venv && . /tmp/venv/bin/activate
-          pip install --quiet --upgrade pip
-          pip install --quiet -r ci/requirements/ansible-lint.txt
+          pip install --quiet --require-hashes -r ci/ansible-lint/requirements.txt
           chmod o-w ansible
           cd ansible && ansible-lint
 
@@ -136,15 +114,6 @@ jobs:
       # Runs the samples through the gateway's own collector image.
       - run: o11yctl redaction test
 
-  python-deps:
-    name: Python dependencies (pip-audit)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    container: *python
-    steps:
-      - *checkout
-      - run: ci/scripts/pip-audit.sh
-
   terraform:
     name: Terraform fmt + validate
     runs-on: ubuntu-26.04
@@ -157,15 +126,8 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
-      - run: |
-          mkdir -p "${TF_PLUGIN_CACHE_DIR}"
-          terraform fmt -check -recursive -diff terraform
-          rc=0
-          for dir in terraform/environments/*/; do
-            echo "== ${dir}"
-            (cd "${dir}" && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color) || rc=1
-          done
-          exit $rc
+      - uses: ./.github/actions/o11yctl
+      - run: o11yctl ci validate-terraform
 
   dockerfile:
     name: Dockerfile (hadolint)
@@ -192,9 +154,9 @@ jobs:
             -strict -summary
             -schema-location default
             -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/89c736bdde38b5fecd0f8436ec5f3aa3679a3b86/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
-            k8s tls-certs datasources collector-gateway
-            instrumentation/applications/4721-kundenverwaltung/postgres-otel-collector.yaml
-            instrumentation/platforms/4087-container-platform/config.yaml
+            platform/gateway platform/tls-certs observability/datasources platform/collector-gateway
+            observability/instrumentation/applications/4721-kundenverwaltung/postgres-otel-collector.yml
+            observability/instrumentation/platforms/4087-container-platform/config.yml
 
   secrets:
     name: Secret scan (gitleaks)
@@ -209,7 +171,7 @@ jobs:
         with:
           entrypoint: /bin/sh
           # The workspace is owned by the runner user, not the container's.
-          args: -c "git config --global --add safe.directory /github/workspace && gitleaks git --no-banner --redact --verbose ."
+          args: -c "git config --global --add safe.directory /github/workspace && gitleaks git --no-banner --redact --verbose --config ci/security/gitleaks.toml ."
 
   iac:
     name: IaC misconfiguration scan (trivy)
@@ -219,4 +181,9 @@ jobs:
       - *checkout
       - uses: docker://ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
         with:
-          args: config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml .
+          args: config --exit-code 1 --severity HIGH,CRITICAL --ignorefile ci/security/trivyignore.yml .
+      # Known CVEs in the pinned ansible-lint requirements.
+      - name: Python requirements (trivy)
+        uses: docker://ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        with:
+          args: fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL ci/ansible-lint

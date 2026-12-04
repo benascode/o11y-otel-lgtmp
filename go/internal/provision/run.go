@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/dashboard"
@@ -18,20 +20,20 @@ import (
 // service rules generation) writes or deletes, relative to the repository
 // root. The CI artifact lists must cover the same paths.
 var GeneratedPaths = []string{
-	"helm/values/mimir-tenant-overrides.yaml",
-	"helm/values/loki-tenant-overrides.yaml",
-	"helm/values/tempo-tenant-overrides.yaml",
-	"helm/values/pyroscope-tenant-overrides.yaml",
-	"helm/values/ingestion-daily-budgets.yaml",
-	"collector-gateway/otel-gateway-collector.yaml",
-	"instrumentation/platforms/4087-container-platform/config.yaml",
-	"datasources",
-	"dashboards",
-	"tls-certs",
+	"platform/helm/mimir-tenant-overrides.yml",
+	"platform/helm/loki-tenant-overrides.yml",
+	"platform/helm/tempo-tenant-overrides.yml",
+	"platform/helm/pyroscope-tenant-overrides.yml",
+	"platform/helm/ingestion-daily-budgets.yml",
+	"platform/collector-gateway/otel-gateway-collector.yml",
+	"observability/instrumentation/platforms/4087-container-platform/config.yml",
+	"observability/datasources",
+	"observability/dashboards",
+	"platform/tls-certs",
 	// G03/G04/G08: status model and business-service rules depend on the
-	// onboarded tenants; slo/ because offboarding deletes a system's SLOs.
-	"rules",
-	"slo",
+	// onboarded tenants; observability/slo/ because offboarding deletes a system's SLOs.
+	"observability/rules",
+	"observability/slo",
 }
 
 type run struct {
@@ -95,8 +97,8 @@ var dashboardIDRe = regexp.MustCompile(`^(\d+)-`)
 // dashboards of systems without a manifest (offboarded). Grafana's
 // dashboard provisioning handles file deletions, unlike datasources.
 func (r *run) writeDashboards() error {
-	templates := filepath.Join(r.root, "dashboards", "templates")
-	out := filepath.Join(r.root, "dashboards")
+	templates := filepath.Join(r.root, repo.Dashboards, "templates")
+	out := filepath.Join(r.root, repo.Dashboards)
 	valid := map[string]bool{}
 	for _, f := range r.files {
 		valid[f.Manifest.SystemID] = true

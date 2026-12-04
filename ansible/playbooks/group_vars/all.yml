@@ -1,7 +1,7 @@
 ---
 # Same OTel Collector version pinned everywhere else in this repo
-# (collector-gateway/otel-gateway-collector.yaml's/instrumentation/
-# platforms/4087-container-platform/config.yaml's image tag) - keep in
+# (platform/collector-gateway/otel-gateway-collector.yml's/observability/instrumentation/
+# platforms/4087-container-platform/config.yml's image tag) - keep in
 # sync.
 otel_collector_version: "0.166.0"
 

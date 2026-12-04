@@ -1,0 +1,98 @@
+---
+# dns-zone.invalid stands for the DNS zone: Terraform replaces it
+# (replace(), not templatefile()) so this file stays a valid manifest -
+# CI validates it against the Gateway API schema, whose host name
+# pattern a ${...} placeholder would fail.
+# Public entry point for the web UIs (grafana, openclaw, astronomy-shop,
+# kundenverwaltung under the DNS zone). HTTP only redirects to HTTPS
+# (https-redirect-route.yml). HTTPS terminates with the wildcard
+# certificate (wildcard-cert.yml).
+#
+# One HTTPS listener per host name, each open only to the namespace of
+# the app behind it (all share the wildcard certificate). With one
+# wildcard listener for several namespaces, a route in one of them could
+# claim another app's host name (e.g. a more specific path on grafana.*)
+# and win the routing precedence.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: envoy-gateway-system
+spec:
+  gatewayClassName: envoy
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: public
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https-grafana
+      protocol: HTTPS
+      port: 443
+      hostname: "grafana.dns-zone.invalid"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: wildcard-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+    - name: https-openclaw
+      protocol: HTTPS
+      port: 443
+      hostname: "openclaw.dns-zone.invalid"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: wildcard-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: openclaw
+    - name: https-astronomy-shop
+      protocol: HTTPS
+      port: 443
+      hostname: "astronomy-shop.dns-zone.invalid"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: wildcard-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: astronomy-shop
+    - name: https-kundenverwaltung
+      protocol: HTTPS
+      port: 443
+      hostname: "kundenverwaltung.dns-zone.invalid"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: wildcard-tls
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: kundenverwaltung

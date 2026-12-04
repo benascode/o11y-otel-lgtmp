@@ -3,6 +3,8 @@ package provision
 import (
 	"path/filepath"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/budget"
@@ -41,7 +43,7 @@ func tempoOverrides(t Tenant) *yaml.Node {
 			KV("burst_size_bytes", budget.GenericBurstMB*1024*1024),
 			KV("max_traces_per_user", 10000),
 		)),
-		// Same as tempo-values.yaml's overrides.defaults.metrics_generator:
+		// Same as tempo-values.yml's overrides.defaults.metrics_generator:
 		// a per-tenant override replaces the whole block instead of
 		// merging with the default, so without it every tenant with an
 		// override lost its span metrics and service graphs.
@@ -84,7 +86,7 @@ const mimirHeader = `---
 # Per-tenant Mimir ingestion budgets, every onboarded tenant
 # including 4087 (the platform itself, onboarded like everyone else) -
 # applied by deploy:tenants via
-# ` + "`helm upgrade mimir --reuse-values -f mimir-tenant-overrides.yaml`" + `,
+# ` + "`helm upgrade mimir --reuse-values -f mimir-tenant-overrides.yml`" + `,
 # which layers this file's runtimeConfig.overrides map on top of
 # whatever deploy:observability-stack already deployed (Helm deep-merges
 # nested maps under --reuse-values).
@@ -94,7 +96,7 @@ const mimirHeader = `---
 const lokiHeader = `---
 # Per-tenant Loki ingestion budgets, every onboarded tenant including
 # 4087 - applied by deploy:tenants via
-# ` + "`helm upgrade loki --reuse-values -f loki-tenant-overrides.yaml`" + `,
+# ` + "`helm upgrade loki --reuse-values -f loki-tenant-overrides.yml`" + `,
 # which layers this file's loki.runtimeConfig.overrides map on top of
 # whatever deploy:observability-stack already deployed. Nested under
 # ` + "`loki:`" + ` to match the base file's path - --reuse-values merges by
@@ -103,9 +105,9 @@ const lokiHeader = `---
 
 const tempoHeader = `---
 # Per-tenant Tempo ingestion budgets, every onboarded tenant including
-# 4087, same convention as mimir-tenant-overrides.yaml - applied by
+# 4087, same convention as mimir-tenant-overrides.yml - applied by
 # deploy:tenants via
-# ` + "`helm upgrade tempo grafana-community/tempo-distributed --reuse-values -f tempo-tenant-overrides.yaml`" + `.
+# ` + "`helm upgrade tempo grafana-community/tempo-distributed --reuse-values -f tempo-tenant-overrides.yml`" + `.
 # Tempo enforces these (tempo_discarded_spans_total{reason="rate_limited"}).
 # The chart requires all values of a per-tenant block, so every block
 # is complete.
@@ -113,9 +115,9 @@ const tempoHeader = `---
 
 const pyroscopeHeader = `---
 # Per-tenant Pyroscope ingestion budgets, every onboarded tenant
-# including 4087, same convention as loki-tenant-overrides.yaml -
+# including 4087, same convention as loki-tenant-overrides.yml -
 # applied by deploy:tenants via
-# ` + "`helm upgrade pyroscope grafana/pyroscope --reuse-values -f pyroscope-tenant-overrides.yaml`" + `.
+# ` + "`helm upgrade pyroscope grafana/pyroscope --reuse-values -f pyroscope-tenant-overrides.yml`" + `.
 # Nested under ` + "`pyroscope:`" + ` to match the chart's values path
 # (pyroscope.tenantOverrides). Pyroscope enforces these (HTTP 429
 # resource_exhausted).
@@ -139,25 +141,25 @@ const budgetsHeader = `---
 `
 
 func (r *run) writeOverrides() error {
-	values := filepath.Join(r.root, "helm", "values")
+	values := filepath.Join(r.root, repo.Helm)
 
 	mimir := Map(KV("runtimeConfig", Map(bannerKV("overrides", perTenant(r.tenants, mimirOverrides)))))
-	if err := r.write(filepath.Join(values, "mimir-tenant-overrides.yaml"), mimirHeader, mimir); err != nil {
+	if err := r.write(filepath.Join(values, "mimir-tenant-overrides.yml"), mimirHeader, mimir); err != nil {
 		return err
 	}
 
 	loki := Map(KV("loki", Map(KV("runtimeConfig", Map(bannerKV("overrides", perTenant(r.tenants, lokiOverrides)))))))
-	if err := r.write(filepath.Join(values, "loki-tenant-overrides.yaml"), lokiHeader, loki); err != nil {
+	if err := r.write(filepath.Join(values, "loki-tenant-overrides.yml"), lokiHeader, loki); err != nil {
 		return err
 	}
 
 	tempo := Map(bannerKV("per_tenant_overrides", perTenant(r.tenants, tempoOverrides)))
-	if err := r.write(filepath.Join(values, "tempo-tenant-overrides.yaml"), tempoHeader, tempo); err != nil {
+	if err := r.write(filepath.Join(values, "tempo-tenant-overrides.yml"), tempoHeader, tempo); err != nil {
 		return err
 	}
 
 	pyroscope := Map(KV("pyroscope", Map(bannerKV("tenantOverrides", perTenant(r.tenants, pyroscopeOverrides)))))
-	if err := r.write(filepath.Join(values, "pyroscope-tenant-overrides.yaml"), pyroscopeHeader, pyroscope); err != nil {
+	if err := r.write(filepath.Join(values, "pyroscope-tenant-overrides.yml"), pyroscopeHeader, pyroscope); err != nil {
 		return err
 	}
 
@@ -175,5 +177,5 @@ func (r *run) writeOverrides() error {
 			KV("storage", budget.StorageBytes(t.Size)),
 		)})
 	}
-	return r.write(filepath.Join(values, "ingestion-daily-budgets.yaml"), budgetsHeader, Map(pairs...))
+	return r.write(filepath.Join(values, "ingestion-daily-budgets.yml"), budgetsHeader, Map(pairs...))
 }

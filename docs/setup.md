@@ -110,7 +110,7 @@ From the A3 output (Settings → CI/CD → Variables in GitLab):
 | (optional, Let's Encrypt contact) | `ACME_EMAIL` | - |
 
 > The `build:terraform-plan`/`deploy:infra`/`destroy:infra` jobs in
-> `.gitlab-ci.yml` briefly map these `AZURE_*` variables to `ARM_*`
+> `ci/gitlab/gitlab-ci.yml` briefly map these `AZURE_*` variables to `ARM_*`
 > internally, since the `azurerm`/`azuread` Terraform provider only
 > auto-detects credentials via that HashiCorp-specific naming convention.
 
@@ -185,7 +185,7 @@ Variables) - just like in
 | `client_id` | `CERT_MANAGER_CLIENT_ID` | - |
 | `client_secret` | `CERT_MANAGER_CLIENT_SECRET` | masked, protected |
 
-This means **no** hardcoded value lives in `cluster-issuer-azuredns.yaml`
+This means **no** hardcoded value lives in `cluster-issuer-azuredns.yml`
 anymore that could drift out of sync on a rotation (that's exactly what
 happened to us once - `client_id`/`client_secret` fell out of sync, and
 cert-manager failed with `AADSTS7000215: Invalid client secret provided`).
@@ -230,7 +230,7 @@ token is ever rendered into a ConfigMap: OpenClaw gets both as
 environment variables from the Secret `openclaw-secrets`
 (`openclaw.json` only holds `${OPENCLAW_HOOKS_TOKEN}`), Grafana reads
 the hook token from a file the Secrets Store CSI driver mounts from the
-platform Key Vault (`$__file{}` in `alerting/shared/openclaw-webhook.yaml`,
+platform Key Vault (`$__file{}` in `observability/alerting/shared/openclaw-webhook.yml`,
 G12 - see [Secrets](platform-features.md#secrets-key-vault-g12-nfr-03)). **Rotating
 `OPENCLAW_HOOKS_TOKEN`**: change the CI/CD variable, then run
 `deploy-aiops:aiops` and `deploy:observability-stack` - checksum annotations
@@ -246,7 +246,7 @@ OpenClaw image's own catalog (default `anthropic/claude-sonnet-5`, list
 the alternatives with `openclaw models list --all --provider
 anthropic`); the other three are purely cosmetic identity strings
 injected into OpenClaw's own workspace files
-(`openclaw/workspace-templates/{AGENTS,IDENTITY,USER}.md`).
+(`platform/openclaw/workspace-templates/{AGENTS,IDENTITY,USER}.md`).
 
 Set the GitLab CI/CD variables (Settings → CI/CD → Variables):
 
@@ -264,7 +264,7 @@ Set the GitLab CI/CD variables (Settings → CI/CD → Variables):
 
 #### B1. Apply AKS Cluster + Network
 
-Runs via the `build`/`deploy`/`destroy` stages in `.gitlab-ci.yml`:
+Runs via the `build`/`deploy`/`destroy` stages in `ci/gitlab/gitlab-ci.yml`:
 
 - **`build:terraform-plan`**: runs automatically on every push to `main`
   that touches `terraform/` (no `merge_request_event` rule - this repo
@@ -285,7 +285,7 @@ modules, the state backend, and local debugging in
 #### B2. LGTM+P Stack + OTel Collectors
 
 Runs via the `deploy:observability-stack` job (stage `deploy` in
-`.gitlab-ci.yml`, started manually): two sequential `terraform apply`s,
+`ci/gitlab/gitlab-ci.yml`, started manually): two sequential `terraform apply`s,
 [`terraform/environments/observability-stack`](../terraform/README.md)
 (namespaces, storage account, Loki/Tempo/Mimir/Grafana/Pyroscope/OTel Operator
 `helm_release`s, dashboard `kubernetes_config_map`s, collector RBAC) then
@@ -323,18 +323,23 @@ in reverse (`terraform destroy` in `observability-stack-crs` first, then
 `opentelemetry-operator-system` namespaces), also gated behind
 `CONFIRM_DESTROY=yes`.
 
-#### B3. Install Traefik + cert-manager
+#### B3. Install Envoy Gateway + cert-manager
 
 Runs as part of the `deploy:observability-stack` job
-(`terraform/environments/observability-stack`'s `traefik`/`cert_manager`
-`helm_release`s) - no separate manual step needed anymore. The
-`destroy:observability-stack` job tears both back down symmetrically.
+(`terraform/environments/observability-stack`'s `envoy_gateway`/
+`cert_manager` `helm_release`s, plus the two LoadBalancer Services in
+front of Envoy: `envoy-public` for the web UIs and the VNet-internal
+`otlp-mtls-internal` for OTLP). `observability-stack-crs` then creates
+the `GatewayClass`, the two `Gateway`s (`public`, `otlp-mtls`), their
+`EnvoyProxy` settings and the `ClientTrafficPolicy`
+(`platform/gateway/`). No separate manual step needed. The
+`destroy:observability-stack` job tears everything back down symmetrically.
 
 #### B4. cert-manager Secret + ClusterIssuer
 
 Runs as part of the `deploy:observability-stack` job: `observability-stack`
 creates the `azuredns-config` `kubernetes_secret`, `observability-stack-crs`
-applies `cluster-issuer-azuredns.yaml` as a `kubernetes_manifest` with its
+applies `cluster-issuer-azuredns.yml` as a `kubernetes_manifest` with its
 placeholders (`clientID`, `subscriptionID`, `tenantID`,
 `resourceGroupName` - Terraform `templatefile()` syntax, not `sed`)
 filled in from the `cert_manager_client_id` Terraform variable and an
@@ -359,10 +364,10 @@ Runs automatically as part of the `deploy:observability-stack` job:
 `observability-stack`'s `grafana` `helm_release` sets `root_url` + the
 one genuinely platform-scoped datasource (`Mimir-anonymous`, the
 collector/operator self-monitoring data, via
-[`helm/values/grafana-values.yaml`](../helm/values/grafana-values.yaml)),
+[`platform/helm/grafana-values.yml`](../platform/helm/grafana-values.yml)),
 its `azurerm_dns_a_record.grafana` resource creates the `grafana` DNS A
-record, and `observability-stack-crs` applies the `Certificate`/
-`IngressRoute` `kubernetes_manifest`s. No more error-prone `--set` with
+record, and `observability-stack-crs` applies the wildcard `Certificate`
+and Grafana's `HTTPRoute` as `kubernetes_manifest`s. No more error-prone `--set` with
 `grafana\.ini` escaping - `root_url` and that datasource are real
 YAML keys in the values file, so they're set correctly from the very
 first deploy. Every onboarded tenant's own datasources/dashboards -
@@ -372,15 +377,13 @@ see [B6. Per-Tenant
 Datasources/Dashboards](#b6-per-tenant-datasourcesdashboards)
 below.
 
-Prerequisite for the ingress part (DNS record, Certificate, IngressRoute):
+Prerequisite for the ingress part (Certificate, HTTPRoute):
 [B4](#b4-cert-manager-secret--clusterissuer) must have run
 (`CERT_MANAGER_CLIENT_ID`/`CERT_MANAGER_CLIENT_SECRET` set) - otherwise
 both Terraform modules skip this part entirely, and Grafana stays
-reachable only via port-forward (see below). The DNS record resource
-waits a fixed 60s (`time_sleep`) for Traefik's LoadBalancer IP before
-reading it - if that's not enough, the apply fails and a re-run picks it
-up (unlike the old script's 5-minute retry loop, see [Known
-Pitfalls](known-pitfalls.md#known-pitfalls)).
+reachable only via port-forward (see below). The DNS record reads the IP
+of the `envoy-public` LoadBalancer, which Terraform waits for while
+creating it - no fixed sleep, no retry loop.
 
 Grafana is then directly and securely reachable at
 `https://grafana.sre.example.com`. By default the admin password is
@@ -417,14 +420,14 @@ Onboarding-scoped, deliberately separate from `deploy:observability-stack`
 job (Terraform: `terraform/environments/tenants`, plus a plain `helm
 upgrade` step for the Mimir/Loki budgets) applies every onboarded
 tenant's own Mimir/Loki/Tempo datasource triplet
-(`datasources/<tenant_id>.yaml`, one ConfigMap per tenant,
+(`observability/datasources/<tenant_id>.yml`, one ConfigMap per tenant,
 auto-discovered by Grafana's `sidecar.datasources` - see
-`helm/values/grafana-values.yaml`) and dashboard
-(`dashboards/<system_id>-<slug>.json`, one flat file per system - 4087's
+`platform/helm/grafana-values.yml`) and dashboard
+(`observability/dashboards/<system_id>-<slug>.json`, one flat file per system - 4087's
 own dashboard included, no longer excluded/special-cased into
 `deploy:observability-stack`'s scope), **and rolls out the gateway
 `OpenTelemetryCollector` CR**
-(`collector-gateway/otel-gateway-collector.yaml`, moved here from
+(`platform/collector-gateway/otel-gateway-collector.yml`, moved here from
 `deploy:observability-stack`'s scope) - see
 [Multi-Tenancy](#b9-multi-tenancy-onboarding) for why that CR's tenant
 allowlist belongs on this job's onboarding-approval cadence, not
@@ -451,14 +454,14 @@ Same platform-scoped/onboarding-scoped split as the datasources
 [B6](#b6-per-tenant-datasourcesdashboards)): `deploy:observability-stack`'s
 `kubernetes_config_map.dashboards` (Terraform:
 `terraform/environments/observability-stack`) covers only the
-tenant-agnostic ones under `dashboards/shared/` (operator
+tenant-agnostic ones under `observability/dashboards/shared/` (operator
 budget, collector self-monitoring); `tenants:rollout`'s
 `kubernetes_config_map.tenant_dashboards` (Terraform:
 `terraform/environments/tenants`) covers every onboarded tenant's own
-dashboard, one flat file per system directly under `dashboards/`,
+dashboard, one flat file per system directly under `observability/dashboards/`,
 4087's included - no longer special-cased. Both apply each dashboard's
 JSON as a ConfigMap labeled `grafana_dashboard=1`; Grafana's dashboard
-sidecar (`helm/values/grafana-values.yaml`) watches for these and
+sidecar (`platform/helm/grafana-values.yml`) watches for these and
 imports/updates them automatically - no manual **Dashboards > Import**
 clicks needed. The Grafana folder each dashboard lands in is a single
 level, just `<system_id>` (e.g. `1286`), computed from each ConfigMap's
@@ -475,7 +478,7 @@ confirmed live, and a known, open upstream limitation
 `<system_id>` one - tenant-agnostic, there's no single system_id to
 fold it under. `templates/` is the generator's input, not a dashboard,
 and is excluded by both. To add another dashboard, drop its JSON export
-directly under `dashboards/` and redeploy.
+directly under `observability/dashboards/` and redeploy.
 
 | Dashboard | Grafana folder | Source | Datasource | Note |
 |---|---|---|---|---|
@@ -508,14 +511,14 @@ Explore > Tempo > Service Graph, since `metricsGenerator` is active with
 
 Every onboarded system gets its own dashboard, stamped from a template
 picked via the manifest's **required** `dashboard_template` field (see
-[the schema](../manifests/schema.json)) - required, not defaulted or
+[the schema](../observability/manifests/schema.json)) - required, not defaulted or
 inferred, since a Kubernetes pod, a VM, and an SNMP device don't share
 a label vocabulary and there's no reliable signal to tell them apart
 otherwise (found live: leaving it optional silently defaulted every
 system to the Kubernetes-pod template regardless of fit).
 `go/internal/dashboard` only renders a given template;
 this repo owns the template catalog, onboarding data (which template,
-per system) lives in `manifests/`.
+per system) lives in `observability/manifests/`.
 
 | Template | Used by | Shape |
 |---|---|---|
@@ -541,7 +544,7 @@ Grafana's `traces` type - see [Known Pitfalls](known-pitfalls.md#known-pitfalls)
 o11yctl provision
 ```
 
-Writes `dashboards/<system_id>-<slug-of-name>.json` for every manifest,
+Writes `observability/dashboards/<system_id>-<slug-of-name>.json` for every manifest,
 together with all other generated files - one file/folder per system
 regardless of environment count. Applied by
 `deploy:observability-stack` for `shared/` dashboards,
@@ -552,7 +555,7 @@ commits the result - see [Processes](self-service.md#processes).
 Each dashboard also needs its own per-environment Mimir/Loki/Tempo
 datasources, pinned to that `<system_id>-<env>` tenant -
 `go/internal/provision` (`go/internal/provision/datasources.go`) writes a
-`datasources/<tenant_id>.yaml` ConfigMap per tenant, applied by
+`observability/datasources/<tenant_id>.yml` ConfigMap per tenant, applied by
 `tenants:rollout` (see [B6](#b6-per-tenant-datasourcesdashboards)). An
 `env` template variable switches the whole dashboard's datasource with
 one dropdown instead of a separate file per environment.
@@ -571,7 +574,7 @@ for that mechanism.
 
 Mimir, Loki, and Tempo isolate data per `X-Scope-OrgID`, driven by the
 onboarding process's `<system_id>-<env>` tenant convention - see
-[`manifests/schema.json`](../manifests/schema.json) for the manifest
+[`observability/manifests/schema.json`](../observability/manifests/schema.json) for the manifest
 schema (`type: platform` = fleet-wide view, `type: application` = a
 single app, optionally referencing one or more platforms via
 `platform_refs`) and [Processes](self-service.md#processes) for the
@@ -589,7 +592,7 @@ this side:
 
   | Sender | Path | Tenant bound by |
   |---|---|---|
-  | VM platform collectors (1229, 1286) | Traefik `traefik-otlp-internal:14317` -> gateway receiver `otlp/tenant-<id>` | mTLS client certificate from that tenant's own CA |
+  | VM platform collectors (1229, 1286) | Envoy `otlp-mtls-internal:14317` (TLS passthrough) -> gateway receiver `otlp/tenant-<id>` | mTLS client certificate from that tenant's own CA |
   | VM applications (4711 Tomcat, 4722 .NET) | local relay collector (`otelcol-tomcat` / `otelcol-app`, `127.0.0.1:4317`) -> same mTLS path | the application's own mTLS client certificate |
   | Pods in a tenant namespace (4720, 4721, 4015, 1294) | gateway `otlp` 4317/4318 | the pod's namespace (manifest `k8s_namespaces`), looked up from the connection's source IP (`k8sattributes/source` + `routing/*` connectors) |
   | Platform collectors in `observability` (otel-agent) | gateway `otlp` | `tenant_id` header + allowlist below - the only trusted sender, it fans node/pod logs out to many tenants |
@@ -626,7 +629,7 @@ this side:
   `otlp-intermediate-ca-cert-<tenant_id>` (cert-manager reissues it with
   a new key), delete `client.crt` in the VM collectors' `tls`
   directories and rerun the `deploy-instrumentations:*` jobs.
-- **Gateway, trusted path**: `collector-gateway/otel-gateway-collector.yaml`
+- **Gateway, trusted path**: `platform/collector-gateway/otel-gateway-collector.yml`
   has a `headers_setter` extension that forwards the `tenant_id` a
   trusted platform collector sent as `X-Scope-OrgID` to Mimir/Loki/Tempo's
   exporters. Anything that doesn't set `tenant_id` falls back to
@@ -652,7 +655,7 @@ this side:
   pod's host/kubelet metrics and logs, not one application), so it's
   tagged with the Cloud Container Plattform's `system_id`
   (`4087-prod`) rather than any one application's - see
-  `instrumentation/platforms/4087-container-platform/config.yaml`. Tenant is
+  `observability/instrumentation/platforms/4087-container-platform/config.yml`. Tenant is
   `<system_id>-<env>`, not just `system_id` - a manifest can declare
   different budgets per environment, and a backend tenant can only
   carry one set of limits at a time.
@@ -674,15 +677,15 @@ this side:
   per application) would be real sharing worth a platform tenant -
   that's just not what any middleware/runtime/database in this demo
   is.
-- **Tempo**: `multitenancy_enabled: true` in `helm/values/tempo-values.yaml`.
+- **Tempo**: `multitenancy_enabled: true` in `platform/helm/tempo-values.yml`.
   Its metrics-generator automatically forwards the same tenant on its own
   `remote_write` to Mimir - no separate config needed. Verified
   directly: querying without `X-Scope-OrgID` returns `401`, with it
   `200`.
-- **Grafana**: `helm/values/grafana-values.yaml` has exactly one static
+- **Grafana**: `platform/helm/grafana-values.yml` has exactly one static
   datasource, `Mimir-anonymous` (self-monitoring, genuinely
   tenant-agnostic). Every onboarded tenant's own triplet, 4087
-  included, is a `datasources/<tenant_id>.yaml` ConfigMap
+  included, is a `observability/datasources/<tenant_id>.yml` ConfigMap
   instead, auto-generated and applied by `tenants:rollout` - see
   [Per-System Dashboards (Onboarding)](#b8-per-system-dashboards-onboarding)
   above. Offboarding doesn't delete that ConfigMap file - Grafana's
@@ -698,11 +701,11 @@ this side:
   size-independent rate/burst limit on every signal
   (`GENERIC_INGESTION_RATE_MB`/`GENERIC_INGESTION_BURST_MB`) - a pure
   platform-protection ceiling, unrelated to `size` - committed to
-  `helm/values/{mimir,loki,tempo,pyroscope}-tenant-overrides.yaml` and
+  `platform/helm/{mimir,loki,tempo,pyroscope}-tenant-overrides.yml` and
   applied by `tenants:rollout` (hot-reloaded, no pod restart; these are
   Mimir's own documented, standard mechanism for tenant-specific
   limits, not a workaround). The actual daily budget (still
-  `size`-derived, `helm/values/ingestion-daily-budgets.yaml`) is
+  `size`-derived, `platform/helm/ingestion-daily-budgets.yml`) is
   tracked and enforced separately by the `ingestion-midnight-snapshot`
   CronJob (`terraform/environments/observability-stack/main.tf`,
   `go/internal/enforcer`), which runs every 2
@@ -717,7 +720,7 @@ this side:
   unrelated signals too. Mimir's own budget stays in samples (its
   native unit) rather than a fabricated bytes value. A one-off
   `--reset-tenant` mode resets a single tenant immediately for demo
-  pacing (see `demo:uc4-fix` in `.gitlab-ci.yml`) without waiting for a
+  pacing (see `demo:uc4-fix` in `ci/gitlab/gitlab-ci.yml`) without waiting for a
   real rollover.
 
   Each tenant/signal's real usage since local midnight is computed
@@ -777,7 +780,7 @@ this side:
   rather than near-total blocking.
 
   Live cross-tenant consumption has its own dashboard, **Operator:
-  Tenant Ingestion Budget** (`dashboards/shared/operator-tenant-
+  Tenant Ingestion Budget** (`observability/dashboards/shared/operator-tenant-
   budget.json`, no Mimir tenant federation involved - self-monitoring
   data lands under the `anonymous` tenant via `otel-gateway-
   collector.yaml`'s `prometheus/*-self` jobs): a daily budget-usage
@@ -791,7 +794,7 @@ this side:
 
 #### B10. Telemetry Schema
 
-Full field reference: [`instrumentation/schema/core.yaml`](../instrumentation/schema/core.yaml) - a
+Full field reference: [`observability/instrumentation/schema/core.yml`](../observability/instrumentation/schema/core.yml) - a
 layered resource-attribute schema (Core → Platform Extension →
 Application Extension), adopted from an external design doc and
 adapted to this demo's actual fleet. Separate from and complementary
@@ -802,12 +805,12 @@ attributes attached to the signal itself, regardless of which tenant
 it lands in.
 
 This maps onto a 3-layer directory model, indexed at
-[`instrumentation/README.md`](../instrumentation/README.md): **1. schema**
-(`instrumentation/schema/core.yaml`, one place, applies everywhere) → **2.
-platform/runtime templates** (`instrumentation/platforms/*/`,
-`instrumentation/middleware/*/` - one folder per platform type/technology,
+[`observability/instrumentation/README.md`](../observability/instrumentation/README.md): **1. schema**
+(`observability/instrumentation/schema/core.yml`, one place, applies everywhere) → **2.
+platform/runtime templates** (`observability/instrumentation/platforms/*/`,
+`observability/instrumentation/middleware/*/` - one folder per platform type/technology,
 each with its own guide) → **3. application templates**
-(`instrumentation/applications/*/` - one folder per app, extending its own
+(`observability/instrumentation/applications/*/` - one folder per app, extending its own
 platform/runtime template).
 
 - **Core Schema**: every system's telemetry carries `service.name`/
@@ -815,28 +818,28 @@ platform/runtime template).
   plus `deployment.environment`, `platform.type`, `platform.vendor`,
   `app.owner`, `app.cost_center`, `app.size_class` - the last four are
   new. `platform.type`/`platform.vendor` are static per platform
-  template (`instrumentation/platforms/*/config.yaml`, the agent DaemonSet);
-  the rest is per-tenant, sourced from `manifests/schema.json`
+  template (`observability/instrumentation/platforms/*/config.yml`, the agent DaemonSet);
+  the rest is per-tenant, sourced from `observability/manifests/schema.json`
   (`owner.team`, `cost_center`, `environments[].env`/`size` -
   `cost_center` is a new manifest field, added alongside this schema)
   and filled in via the same manual-placeholder pattern `<TENANT_ID>`
-  already used at onboarding time (`instrumentation/middleware/*`,
-  `instrumentation/platforms/*/config.yaml`).
+  already used at onboarding time (`observability/instrumentation/middleware/*`,
+  `observability/instrumentation/platforms/*/config.yml`).
 - **Platform Extensions**: one guide + template per this demo's 5 real
   platform types (Linux, Windows, Kubernetes, network device, object
   storage) - plus two reference-only guides (NetApp, Mainframe z/OS)
   demonstrating the model's extensibility beyond this fixed fleet,
-  clearly marked as not deployed here (`instrumentation/schema/core.yaml`'s
+  clearly marked as not deployed here (`observability/instrumentation/schema/core.yml`'s
   `platform_extensions.not_present`).
 - **Application Extensions**: `app.<service.name>.*` namespacing, one
   guide per this demo's actual apps (Java/Tomcat 4711, .NET 4722,
   Kundenverwaltung 4721, the polyglot Astronomy Shop 4720) under
-  `instrumentation/applications/`, plus a blank `_template/` for onboarding a
+  `observability/instrumentation/applications/`, plus a blank `_template/` for onboarding a
   new one.
 - **Cardinality Rule**: which attribute tier is safe as a metric
   label, which never is - enforced at the gateway
   (`transform/strip_high_cardinality_metrics` in
-  `collector-gateway/otel-gateway-collector.yaml`, metrics
+  `platform/collector-gateway/otel-gateway-collector.yml`, metrics
   pipeline only, since `prometheusremotewrite`'s
   `resource_to_telemetry_conversion` would otherwise promote every
   resource attribute to a Mimir label) rather than relying on every
@@ -854,7 +857,7 @@ platform/runtime template).
   surface as a span attribute there, a confirmed upstream gap
   (`open-telemetry/opentelemetry-demo#1572`), not something this repo
   can fix without that chart's own source - see
-  `instrumentation/schema/core.yaml`'s Baggage Schema section for the
+  `observability/instrumentation/schema/core.yml`'s Baggage Schema section for the
   full reasoning and [Known Pitfalls](known-pitfalls.md#known-pitfalls) for how this
   was verified.
 - **Versioning/governance**: Git/PR review only - no OTel
@@ -866,9 +869,9 @@ platform/runtime template).
 
 Runs automatically as part of the `tenants:rollout` job (moved from
 `deploy:observability-stack` after a live bug - see
-[`alerting/README.md`](../alerting/README.md)'s own top section): Grafana
+[`observability/alerting/README.md`](../observability/alerting/README.md)'s own top section): Grafana
 Unified Alerting rules plus two contact points in
-[`alerting/shared/openclaw-webhook.yaml`](../alerting/shared/openclaw-webhook.yaml):
+[`observability/alerting/shared/openclaw-webhook.yml`](../observability/alerting/shared/openclaw-webhook.yml):
 `openclaw` (webhook) and `no-delivery` (the root receiver).
 The notification policy routes three alerts there - UC1 (`1286 Linux
 Basis - host CPU > 80%`), UC2 (`1229 Windows Server Basis - Print
@@ -880,11 +883,11 @@ configured" error per notification. Same
 ConfigMap+sidecar auto-discovery mechanism as
 [B6](#b6-per-tenant-datasourcesdashboards)/[B7](#b7-dashboards)
 (`sidecar.alerts`, label `grafana_alert: "1"` - see
-[`helm/values/grafana-values.yaml`](../helm/values/grafana-values.yaml)),
+[`platform/helm/grafana-values.yml`](../platform/helm/grafana-values.yml)),
 applied via `terraform/environments/tenants/main.tf`'s
-`kubernetes_config_map.alert_rules` (`for_each` over `alerting/
-{platforms,applications}/*/alert-rules.yaml` + `alerting/shared/*.yaml`
-- see [`alerting/README.md`](../alerting/README.md)) - 4 fixed,
+`kubernetes_config_map.alert_rules` (`for_each` over `observability/alerting/
+{platforms,applications}/*/alert-rules.yml` + `observability/alerting/shared/*.yml`
+- see [`observability/alerting/README.md`](../observability/alerting/README.md)) - 4 fixed,
 hand-authored files, not manifest-generated like the rest of that
 Terraform state, but deployed alongside it since each rule is pinned to
 one of these same onboarded systems.
@@ -892,12 +895,12 @@ one of these same onboarded systems.
 Exactly one rule per Demo Use Case (four files, four rules), each in
 its own Grafana folder named after its system's `system_id` (e.g.
 `1286`) - the same single-level folder its own dashboard lives in, not
-grouped by Use Case (see [`alerting/README.md`](../alerting/README.md)'s
+grouped by Use Case (see [`observability/alerting/README.md`](../observability/alerting/README.md)'s
 own table for the current file-to-folder mapping). Every rule's query
 stage references a real Mimir or Loki `datasourceUid` (depending on
 the signal that Use Case's alert watches) - explicit and deterministic
 (`mimir-<tenant_id>`/`loki-<tenant_id>`), added to both
-`helm/values/grafana-values.yaml`'s static `Mimir-anonymous` and every
+`platform/helm/grafana-values.yml`'s static `Mimir-anonymous` and every
 per-tenant datasource `go/internal/provision` generates (see that
 script's `_render_datasource_configmap()`) - Grafana's file
 provisioning otherwise auto-generates a uid non-deterministically,
@@ -912,10 +915,10 @@ actually onboarded.
 
 Runs as part of the `deploy:observability-stack` job: a `pyroscope`
 `helm_release` (microservices/distributed mode, matching Loki/Tempo/
-Mimir - see [`helm/values/pyroscope-values.yaml`](../helm/values/pyroscope-values.yaml)),
+Mimir - see [`platform/helm/pyroscope-values.yml`](../platform/helm/pyroscope-values.yml)),
 Azure Blob backend (container `pyroscope-data`), multi-tenant via the same
 `X-Scope-OrgID` convention as every other signal - `multitenancy_enabled: true`
-set explicitly in `pyroscope-values.yaml`, since (unlike Mimir, which
+set explicitly in `pyroscope-values.yml`, since (unlike Mimir, which
 defaults to multi-tenant on) Pyroscope defaults this to `false` the
 same way Loki (`auth_enabled`) and Tempo (`multitenancy_enabled`) do.
 One replica per component (9 components in this chart's v2
@@ -925,7 +928,7 @@ hit a real capacity limit once before with a smaller telemetry
 footprint than that (see Known Pitfalls).
 
 **Found live on the first real `deploy:observability-stack` run**,
-not caught by any offline validation: two of `pyroscope-values.yaml`'s
+not caught by any offline validation: two of `pyroscope-values.yml`'s
 top-level keys were wrong (a plausible-looking `pyroscopeConfig:`
 wrapper instead of `pyroscope.structuredConfig`, and a bare
 `microservices:` instead of `architecture.microservices`) - Helm
@@ -955,7 +958,7 @@ Fixed by setting `pyroscope.structuredConfig.multitenancy_enabled: true`
 (4711/4721/4722) now lands under its correct tenant ID.
 
 Unlike traces/metrics/logs, profile data does **not** flow through
-[`collector-gateway/otel-gateway-collector.yaml`](../collector-gateway/README.md) -
+[`platform/collector-gateway/otel-gateway-collector.yml`](../platform/collector-gateway/README.md) -
 OTLP profiles is still an experimental, actively-changing part of the
 OTel spec as of the collector version pinned there, so app-side
 Pyroscope client agents push to a small nginx **Pyroscope ingest proxy**
@@ -983,7 +986,7 @@ service graph (see [B7](#b7-dashboards)).
 **Instrumented in this fleet**, all three via a downloaded agent/
 profiler binary plus environment variables - zero application
 source-code changes: 4711 Mitarbeiterverzeichnis (Pyroscope Java agent
-alongside the OTel javaagent, `instrumentation/middleware/tomcat/tomcat.service.j2`),
+alongside the OTel javaagent, `observability/instrumentation/middleware/tomcat/tomcat.service.j2`),
 4721 Kundenverwaltung (same Java-agent pattern, `terraform/environments/
 fleet-4139-postgresql/main.tf`'s init-container download + conditional
 `-javaagent:`), 4722 Spesenabrechnung (Pyroscope's .NET profiler - a
@@ -1016,7 +1019,7 @@ the separate `ai-ops-azure` repo/VMs (see Open Points) - its dedicated
 replaced by this platform's own Mimir/Grafana and the existing
 `vm-rocky-demo`.
 
-- **Workspace** (`openclaw/workspace-templates/` - structure and
+- **Workspace** (`platform/openclaw/workspace-templates/` - structure and
   filenames adopted from a separate reference project, `openclaw-app`,
   content adapted for this repo's actual SSH-based/Grafana+Mimir
   environment rather than copied verbatim, since the original files
@@ -1040,7 +1043,7 @@ replaced by this platform's own Mimir/Grafana and the existing
   Recreate` on the Deployment - an RWO PVC can't be mounted by the old
   and the new pod at the same time, so a rolling update deadlocks.
 - **Runbooks** (`/sre/runbooks/*.md`, repo-level, not nested under
-  `openclaw/` - the same top-level convention `ai-ops-azure` already
+  `platform/openclaw/` - the same top-level convention `ai-ops-azure` already
   used): deliberately extensible - `kubernetes_config_map.
   openclaw_runbooks` discovers every `*.md` file here via `fileset()`,
   so adding a new runbook is just adding one file and committing it,
@@ -1076,17 +1079,13 @@ replaced by this platform's own Mimir/Grafana and the existing
   `api.anthropic.com`'s exact IPs, since this cluster's CNI (Azure
   CNI) can only match NetworkPolicy on IP/CIDR, never hostname; still
   meaningfully tighter than `ai-ops-azure`'s own unrestricted egress.
-  Ingress restricted to Grafana's own pods (webhook calls) and
-  Traefik's own pods (public HTTPS access, see below) only - both run
-  in different namespaces from OpenClaw's own `openclaw`, so each gets
-  its own `from` entry combining a `namespace_selector` (matching
-  Kubernetes' own auto-applied `kubernetes.io/metadata.name` label)
-  with a `pod_selector` where one's needed (Traefik's own namespace is
-  dedicated solely to it, so a namespace-level allow is sufficient
-  there). Plus each node IP as a `/32` `ip_block`: Traefik runs with
-  `hostNetwork: true`, so its requests arrive from a node IP, which no
-  namespace selector matches - without these, an enforcing policy engine
-  only lets Traefik through when it runs on OpenClaw's own node.
+  Ingress restricted to Grafana's own pods (webhook calls) and the
+  public Envoy (HTTPS access, see below) only. Grafana runs in another
+  namespace, so its `from` entry combines a `namespace_selector`
+  (Kubernetes' own `kubernetes.io/metadata.name` label) with a
+  `pod_selector`. Envoy is allowed as each node IP (`/32` `ip_block`):
+  it runs with `hostNetwork: true`, so its requests arrive from a node
+  IP, which no namespace selector matches.
 - **`gateway.trustedProxies` vs. Azure CNI's flat address space**:
   OpenClaw only trusts forwarded-client-IP headers (`X-Forwarded-*`)
   from source IPs listed in `trustedProxies`, and rejects (403
@@ -1094,12 +1093,12 @@ replaced by this platform's own Mimir/Grafana and the existing
   client IP those headers attribute - itself falls inside that same
   list, treating it as unverifiable proxy-shaped traffic. Found live:
   with Azure CNI, nodes and pods share one flat VNet subnet, so there
-  is no CIDR that contains Traefik (needed, for the browser login path)
+  is no CIDR that contains the reverse proxy (needed, for the browser login path)
   without also containing ordinary pods like Grafana (calling
   OpenClaw's webhook directly, with no forwarded headers of its own -
   correctly rejected once its own pod IP was inside `trustedProxies`
   too). The fix is at the network layer, not a config compromise:
-  Traefik runs with `hostNetwork: true` (`helm/values/traefik-values.yaml`),
+  the public Envoy runs with `hostNetwork: true` (`platform/gateway/envoy-proxy-public.yml`),
   so its effective source IP becomes the AKS node's own IP - the one
   identity in this cluster genuinely disjoint from every regular pod's
   IP. `trustedProxies` is then scoped to just the current node IPs,
@@ -1110,18 +1109,16 @@ replaced by this platform's own Mimir/Grafana and the existing
   happening between two applies of this state - not something this
   demo's fixed-size, non-autoscaling node pool does on its own). This
   keeps both paths working simultaneously: the browser login through
-  Traefik, and Grafana's direct webhook call, which no longer needs
+  Envoy, and Grafana's direct webhook call, which no longer needs
   `trustedProxies` to recognize it at all.
-- **Public HTTPS access + login**: `openclaw.sre.example.com`, same
-  Traefik `IngressRoute` + cert-manager `Certificate` pattern as
-  Grafana's (`k8s/ingress/openclaw-{cert,ingressroute}.yaml`) - skipped
-  entirely when cert-manager isn't configured yet ([A6](#a6-create-the-cert-manager-service-principal)),
-  same guard `observability-stack-crs` already uses for Grafana's pair.
-  Both manifests live directly in this state (not a separate `-crs`
-  one like Grafana's) since the ClusterIssuer/CRDs they depend on are
-  already guaranteed to exist by the time `deploy-aiops:aiops` runs (its
-  own stage comes after `deploy:observability-stack`, not alongside its
-  first-ever install). Login is two gates:
+- **Public HTTPS access + login**: `openclaw.sre.example.com`, an
+  `HTTPRoute` on the public Gateway like Grafana's
+  (`platform/gateway/openclaw-httproute.yml`, TLS with the zone's wildcard
+  certificate) - skipped when cert-manager isn't configured yet
+  ([A6](#a6-create-the-cert-manager-service-principal)), same guard as
+  Grafana's route. It lives directly in this state: the Gateway API CRDs
+  already exist when `deploy-aiops:aiops` runs (its stage comes after
+  `deploy:observability-stack`). Login is two gates:
   1. **Gateway token** - `openclaw.json` sets `gateway.auth.mode:
      "token"`, so the browser prompts for a token, checked against the
      same `OPENCLAW_GATEWAY_TOKEN` already injected into the Pod's
@@ -1150,7 +1147,7 @@ replaced by this platform's own Mimir/Grafana and the existing
   world-reachable on plain HTTP) - deliberately not repeated here.
 - **Trigger**: UC1's existing alert (`1286 Linux Basis - host CPU >
   80%`) - no new alert was built for this. A Grafana webhook contact
-  point (`alerting/shared/openclaw-webhook.yaml`, Grafana's own
+  point (`observability/alerting/shared/openclaw-webhook.yml`, Grafana's own
   `apiVersion: 1` provisioning format, applied the same
   ConfigMap+sidecar way as every alert rule) calls OpenClaw's own
   `gateway.hooks.*` endpoint (`/hooks/agent`) directly, over the
@@ -1254,8 +1251,8 @@ Each job is independently (re)runnable via `needs: optional: true`.
 
 The four applications each get public web access as part of their own
 `deploy-fleets:*` job (provisioning-scoped, not telemetry-scoped) - the
-two in-cluster apps via a Traefik IngressRoute + cert-manager
-Certificate + DNS record (same pattern Grafana uses), the two VM apps
+two in-cluster apps via an HTTPRoute on the public Gateway + DNS record
+(same pattern Grafana uses), the two VM apps
 via an NSG rule opening port 8080 (plus, for the Windows VM, a matching
 Windows Firewall rule - NSGs and the guest OS's own firewall are
 independent). All survive a full destroy + rebuild automatically, same

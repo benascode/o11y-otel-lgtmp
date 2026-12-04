@@ -2,9 +2,14 @@
 Description=Traffic generator for the Tomcat demo app (generates traces)
 After=tomcat.service
 
+# Started every 3 s by tomcat-traffic-generator.timer. The leading "-"
+# keeps a failed request (Tomcat restarting) from failing the unit.
 [Service]
-ExecStart=/usr/local/bin/tomcat-traffic-generator.sh
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
+Type=oneshot
+ExecStart=-/usr/bin/curl -s -o /dev/null --max-time 2 http://localhost:8080/examples/servlets/servlet/HelloWorldExample
+ExecStart=-/usr/bin/curl -s -o /dev/null --max-time 2 http://localhost:8080/examples/jsp/jsp2/el/basic-arithmetic.jsp
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

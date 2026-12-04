@@ -120,19 +120,19 @@ func (e Estimate) Render(w io.Writer) error {
 # Total storage budget: %[2]d GB (%[3]d GB/day x %[4]d days)
 # Avg ingestion rate: %[5]s MB/s, Peak (x%[6]d): %[7]s MB/s
 
-## Loki (loki-values.yaml -> loki.runtimeConfig.overrides)
+## Loki (loki-values.yml -> loki.runtimeConfig.overrides)
 "%[1]s":
   ingestion_rate_mb: %[7]s
   ingestion_burst_size_mb: %[8]s
   retention_period: %[9]dh
 
-## Tempo (tempo-values.yaml -> globalOverrides.perTenantOverrides)
+## Tempo (tempo-values.yml -> globalOverrides.perTenantOverrides)
 %[1]s:
   ingestion:
     rate_limit_bytes: %[10]d
     burst_size_bytes: %[11]d
 
-## Mimir (mimir-values.yaml -> runtimeConfig.overrides, top-level)
+## Mimir (mimir-values.yml -> runtimeConfig.overrides, top-level)
 # Note: Mimir limits by series/samples, not bytes.
 # Values here are a rough approximation - calibrate with real series counts if needed.
 "%[1]s":

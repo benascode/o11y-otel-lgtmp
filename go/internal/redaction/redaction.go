@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/provision"
@@ -62,12 +64,12 @@ type result struct {
 	attrs     map[string]any
 }
 
-// Test runs every sample of go/internal/redaction/testdata/redaction-samples.yaml
+// Test runs every sample of go/internal/redaction/testdata/redaction-samples.yml
 // through the processor, as log body and as log attribute "msg", in the
 // gateway's own collector image (spec.image) - the exact OTTL version of
 // the cluster. Needs docker. Returns false on any mismatch.
 func Test(ctx context.Context, root string, log io.Writer) (bool, error) {
-	doc, err := Load(filepath.Join(root, "collector-gateway", "otel-gateway-collector.yaml"))
+	doc, err := Load(filepath.Join(root, repo.CollectorGateway, "otel-gateway-collector.yml"))
 	if err != nil {
 		return false, err
 	}
@@ -79,7 +81,7 @@ func Test(ctx context.Context, root string, log io.Writer) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "go", "internal", "redaction", "testdata", "redaction-samples.yaml"))
+	data, err := os.ReadFile(filepath.Join(root, "go", "internal", "redaction", "testdata", "redaction-samples.yml"))
 	if err != nil {
 		return false, err
 	}

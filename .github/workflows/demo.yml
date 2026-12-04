@@ -50,15 +50,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/o11yctl
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
-      # Only UC4's flood runs o11yctl on the runner.
-      - if: inputs.scenario == 'uc4-break'
-        uses: ./.github/actions/o11yctl
       - env:
           SCENARIO: ${{ inputs.scenario }}
-        run: ci/scripts/demo.sh "${SCENARIO}"
+        run: o11yctl demo "${SCENARIO}"
       - name: Clean up workspace
         if: always()
-        run: ci/scripts/cleanup.sh
+        run: o11yctl ci cleanup

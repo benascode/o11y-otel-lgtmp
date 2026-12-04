@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
 )
 
 // MaxValueLength caps every request value.
@@ -60,7 +62,7 @@ func FromIssueEvent(path string) (string, error) {
 
 // Templates lists the dashboard templates (relative, slash-separated).
 func Templates(root string) (map[string]bool, error) {
-	dir := filepath.Join(root, "dashboards", "templates")
+	dir := filepath.Join(root, repo.Dashboards, "templates")
 	out := map[string]bool{}
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {

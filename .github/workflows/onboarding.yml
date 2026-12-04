@@ -72,12 +72,8 @@ jobs:
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CI_COMMIT_SHA: ${{ github.sha }}
           REQUEST: ${{ inputs.request }}
-        run: |
-          if [ "${GITHUB_EVENT_NAME}" = issues ]; then
-            o11yctl selfservice request --event "${GITHUB_EVENT_PATH}"
-          else
-            o11yctl selfservice request --request "${REQUEST}"
-          fi
+        # issues event: the issue body; workflow_dispatch: REQUEST.
+        run: o11yctl selfservice request
       - name: Report back on the issue
         if: always() && github.event_name == 'issues'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0

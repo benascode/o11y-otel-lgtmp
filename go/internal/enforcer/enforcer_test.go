@@ -18,7 +18,7 @@ import (
 // testdata/patch.json and budgets.json are results of the former Python
 // enforcer on the same inputs.
 func TestPatchTenantFieldsMatchesPython(t *testing.T) {
-	text, err := os.ReadFile("testdata/runtime.yaml")
+	text, err := os.ReadFile("testdata/runtime.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestPatchTenantFieldsMatchesPython(t *testing.T) {
 }
 
 func TestLoadBudgetsMatchesPython(t *testing.T) {
-	b, err := LoadBudgets("testdata/ingestion-daily-budgets.yaml")
+	b, err := LoadBudgets("testdata/ingestion-daily-budgets.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

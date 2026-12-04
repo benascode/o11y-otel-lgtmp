@@ -1,12 +1,15 @@
 # GitLab CI (Alternative)
 
-GitHub Actions is the primary pipeline. `.gitlab-ci.yml` is kept as a fully working alternative; this page covers running the project on GitLab.
+GitHub Actions is the primary pipeline. `ci/gitlab/gitlab-ci.yml` is kept as a fully working alternative; this page covers running the project on GitLab.
 
 ## Moving the Pipeline to GitLab
 
-1. Import or push the repository into a GitLab project. The
-   `.gitlab-ci.yml` runs unchanged; the self-service form switches to
-   GitLab mode automatically when served from GitLab Pages
+1. Import or push the repository into a GitLab project. The pipeline
+   file is not at the default location (the repository root holds only
+   `README.md`, `LICENSE` and `.gitignore`): set **Settings → CI/CD →
+   General pipelines → CI/CD configuration file** to
+   `ci/gitlab/gitlab-ci.yml`. It runs unchanged; the self-service form
+   switches to GitLab mode automatically when served from GitLab Pages
    (`<group>.gitlab.io/<project>`).
 2. Register the self-hosted runner (below) and create the GitLab CI
    service principal and CI/CD variables
@@ -21,7 +24,7 @@ GitHub Actions is the primary pipeline. `.gitlab-ci.yml` is kept as a fully work
 ## Self-Hosted GitLab Runner
 
 Every job runs with `tags: [otel-demo]` (set via a top-level `default:`
-block in `.gitlab-ci.yml`), so all CI runs go to a dedicated
+block in `ci/gitlab/gitlab-ci.yml`), so all CI runs go to a dedicated
 self-hosted runner (`vm-gitlab-runner`) instead of GitLab.com's shared
 runners - added after repeatedly hitting the shared-runner CI/CD
 minutes quota during heavy pipeline testing (this repo's
@@ -30,7 +33,8 @@ fleet/instrument jobs are long-running and network-heavy).
 **GitLab-side steps (done once, in the GitLab web UI, not automatable from
 here):**
 1. This repo's **Settings → CI/CD → Runners → "New project runner"**:
-   tag `otel-demo`, executor `docker`, no other options changed. Creating it
+   tag `otel-demo`, executor `docker`, no other options changed. A second
+   one with tag `buildah` for the image builds (see below). Creating it
    returns a one-time `glrt-...` authentication token (GitLab.com disabled
    the older shared `--registration-token` flow by default, so this is the
    only way to register a new runner now).
@@ -77,11 +81,37 @@ sudo usermod -aG docker gitlab-runner
 sudo gitlab-runner register --non-interactive \
   --url "https://gitlab.com/" --token "<glrt-...>" \
   --executor "docker" --docker-image "ubuntu:24.04" \
-  --description "vm-gitlab-runner" \
-  --docker-volumes "/var/run/docker.sock:/var/run/docker.sock"
+  --description "vm-gitlab-runner"
+
+# Second runner entry for the image builds only (tag buildah, a second
+# "New project runner" in the UI, "Run untagged jobs" off, "Protected"
+# on - only the default branch's jobs reach it): Buildah needs
+# seccomp/AppArmor unconfined and /dev/fuse - kept off the runner entry
+# that runs the deploy jobs with Azure credentials.
+sudo gitlab-runner register --non-interactive \
+  --url "https://gitlab.com/" --token "<glrt-... of the buildah runner>" \
+  --executor "docker" --docker-image "ubuntu:24.04" \
+  --description "vm-gitlab-runner-buildah" \
+  --docker-security-opt "seccomp=unconfined" \
+  --docker-security-opt "apparmor=unconfined" \
+  --docker-devices "/dev/fuse"
 sudo gitlab-runner verify
 sudo gitlab-runner status
 ```
+
+No job mounts the host's Docker socket (`/var/run/docker.sock`): that
+would give every job root on the runner VM, and none needs it - the CI
+images carry every tool, and the image builds use Buildah on their own
+runner entry. A runner registered earlier with
+`--docker-volumes "/var/run/docker.sock:/var/run/docker.sock"`: remove
+that entry from `volumes` in `/etc/gitlab-runner/config.toml`, then
+`sudo gitlab-runner restart`.
+
+**Azure login.** GitLab jobs sign in with the service principal secret
+(`AZURE_CLIENT_SECRET`), passed to `az login` on stdin
+(`--password=@-`), never as an argument. Planned: GitLab OIDC
+(`id_tokens`) with a federated credential on the Azure side - no
+long-lived secret at all, like the GitHub workflows.
 
 Raise the runner's parallelism in `/etc/gitlab-runner/config.toml` -
 `concurrent = 4` (global) and `request_concurrency = 4` (in the

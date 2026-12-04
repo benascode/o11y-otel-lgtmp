@@ -1,10 +1,5 @@
-# Terraform-managed replacement for scripts/fleet-4139-postgresql.sh /
-# instrumentation-4139-postgresql.sh / destroy-fleet-4139-postgresql.sh
-# AND scripts/fleet-4721-kundenverwaltung.sh /
-# instrumentation-4721-kundenverwaltung.sh (no separate destroy script
-# ever existed for 4721 - destroying this namespace already covered
-# both) - IaC Roadmap milestone "Terraform for the Kubernetes-native
-# demo apps".
+# Fleet 4139 (PostgreSQL) and the application 4721 (Kundenverwaltung)
+# on top of it, in one namespace - destroying it removes both.
 #
 # PostgreSQL here is Kundenverwaltung's (4721) own dedicated database -
 # exclusively and permanently used by this one application, never
@@ -163,7 +158,7 @@ resource "kubernetes_stateful_set_v1" "postgres" {
         # subPath (postgresql/19/docker, see the data mount below); the old
         # 16 cluster stays untouched in subPath pgdata as a fallback - this
         # demo database only holds synthetic customers that
-        # app/4721-kundenverwaltung recreates. Delete pgdata by hand once
+        # apps/4721-kundenverwaltung recreates. Delete pgdata by hand once
         # 19 is verified.
         container {
           name  = "postgres"
@@ -280,8 +275,8 @@ resource "kubernetes_stateful_set_v1" "postgres" {
         # to land on. Same "dedicated collector, own tenant" convention
         # as postgres-otel-collector's own metrics (see this file's
         # kubernetes_manifest.postgres_otel_collector) and
-        # instrumentation/middleware/tomcat/'s otelcol-tomcat for the VM-based
-        # equivalent - see instrumentation/applications/4721-kundenverwaltung/postgres-otel-logs-config.yaml's
+        # observability/instrumentation/middleware/tomcat/'s otelcol-tomcat for the VM-based
+        # equivalent - see observability/instrumentation/applications/4721-kundenverwaltung/postgres-otel-logs-config.yml's
         # own header comment for the full reasoning.
         container {
           name  = "postgres-otel-logs"
@@ -346,7 +341,7 @@ resource "kubernetes_config_map_v1" "postgres_otel_logs_config" {
   }
 
   data = {
-    "config.yaml" = file("${path.module}/../../../instrumentation/applications/4721-kundenverwaltung/postgres-otel-logs-config.yaml")
+    "config.yaml" = file("${path.module}/../../../observability/instrumentation/applications/4721-kundenverwaltung/postgres-otel-logs-config.yml")
   }
 }
 
@@ -360,11 +355,11 @@ resource "kubernetes_config_map_v1" "kundenverwaltung_source" {
     namespace = kubernetes_namespace_v1.kundenverwaltung.metadata[0].name
   }
 
-  # app/4721-kundenverwaltung/Main.java stays a separate file (not
+  # apps/4721-kundenverwaltung/Main.java stays a separate file (not
   # inlined) - the canonical reference, same reason as every other
   # *-demo source file this milestone keeps as file().
   data = {
-    "Main.java" = file("${path.module}/../../../app/4721-kundenverwaltung/Main.java")
+    "Main.java" = file("${path.module}/../../../apps/4721-kundenverwaltung/Main.java")
   }
 }
 
@@ -521,7 +516,7 @@ resource "kubernetes_deployment_v1" "kundenverwaltung" {
             value = "kundenverwaltung"
           }
           env {
-            # instrumentation/schema/core.yaml's Core Schema - platform.type is
+            # observability/instrumentation/schema/core.yml's Core Schema - platform.type is
             # static (Kubernetes-pod-based); the rest mirrors this
             # system's own manifest entry (owner.team/cost_center/
             # environments[].size).
@@ -634,20 +629,16 @@ resource "kubernetes_deployment_v1" "kundenverwaltung" {
 }
 
 # ---------------------------------------------------------------------------
-# Public ingress (kundenverwaltung.<dns-zone>) - same
-# time_sleep/data-source/azurerm_dns_a_record pattern
-# terraform/environments/observability-stack already uses for Grafana,
-# just per-app here (provisioning-scoped, not telemetry-scoped). Traefik
-# already exists (deployed by deploy:observability-stack, which already
-# ran and stabilized before this job runs) - no wait needed here, unlike
-# that environment's own time_sleep (which waits for a Traefik it's
-# creating in the same apply).
+# Public ingress (kundenverwaltung.<dns-zone>) - an HTTPRoute on the
+# public Gateway (observability-stack-crs, wildcard certificate) and a
+# DNS record for the LoadBalancer in front of it
+# (observability-stack's envoy_public, already there when this runs).
 # ---------------------------------------------------------------------------
 
-data "kubernetes_service_v1" "traefik" {
+data "kubernetes_service_v1" "envoy_public" {
   metadata {
-    name      = "traefik"
-    namespace = "ingress-traefik"
+    name      = "envoy-public"
+    namespace = "envoy-gateway-system"
   }
 }
 
@@ -656,22 +647,14 @@ resource "azurerm_dns_a_record" "kundenverwaltung" {
   zone_name           = data.azurerm_dns_zone.main.name
   resource_group_name = var.resource_group_name
   ttl                 = 300
-  records             = [data.kubernetes_service_v1.traefik.status[0].load_balancer[0].ingress[0].ip]
+  records             = [data.kubernetes_service_v1.envoy_public.status[0].load_balancer[0].ingress[0].ip]
 }
 
-# Certificate/IngressRoute are CRD instances with no typed provider
-# resource - kubernetes_manifest + yamldecode(file(...)), same pattern
-# already live-tested in terraform/environments/observability-stack-crs
-# for Grafana's own cert/ingressroute. Well-typed schemas (unlike
-# OpenTelemetryCollector below), low risk of the provider bug that hit
-# otel-gateway-collector.yaml - see that module's own comment.
-resource "kubernetes_manifest" "kundenverwaltung_cert" {
-  manifest = yamldecode(templatefile("${path.module}/../../../k8s/ingress/kundenverwaltung-cert.yaml", { dns_zone_name = var.dns_zone_name }))
-}
-
-resource "kubernetes_manifest" "kundenverwaltung_ingressroute" {
-  manifest   = yamldecode(templatefile("${path.module}/../../../k8s/ingress/kundenverwaltung-ingressroute.yaml", { dns_zone_name = var.dns_zone_name }))
-  depends_on = [kubernetes_manifest.kundenverwaltung_cert]
+resource "kubernetes_manifest" "kundenverwaltung_httproute" {
+  manifest = yamldecode(replace(file("${path.module}/../../../platform/gateway/kundenverwaltung-httproute.yml"), "dns-zone.invalid", var.dns_zone_name))
+  # The namespace is a literal in the YAML - without this, a fresh apply
+  # can submit the route before the namespace exists.
+  depends_on = [kubernetes_namespace_v1.kundenverwaltung]
 }
 
 # ---------------------------------------------------------------------------
@@ -680,14 +663,14 @@ resource "kubernetes_manifest" "kundenverwaltung_ingressroute" {
 # count-gated rather than always-present-but-toggled like
 # 1294/4015. OpenTelemetryCollector is the one CRD kind that reproduced
 # the kubernetes_manifest provider bug elsewhere in this repo
-# (otel-gateway-collector.yaml, see observability-stack-crs's own
+# (otel-gateway-collector.yml, see observability-stack-crs's own
 # comment) - if this one hits the same "Provider produced inconsistent
 # result after apply" error, fall back to the exact same null_resource +
 # kubectl apply/kubectl delete pattern used there.
 # ---------------------------------------------------------------------------
 
 locals {
-  postgres_otel_collector = yamldecode(file("${path.module}/../../../instrumentation/applications/4721-kundenverwaltung/postgres-otel-collector.yaml"))
+  postgres_otel_collector = yamldecode(file("${path.module}/../../../observability/instrumentation/applications/4721-kundenverwaltung/postgres-otel-collector.yml"))
 }
 
 resource "kubernetes_manifest" "postgres_otel_collector" {

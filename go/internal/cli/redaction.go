@@ -12,8 +12,8 @@ func (a *app) redactionCommand() *cobra.Command {
 		Use:   "test",
 		Short: "Run the gateway's transform/redact processor over the test samples",
 		Long: `test runs the generated transform/redact processor of
-collector-gateway/otel-gateway-collector.yaml in a local collector (the
-gateway's own image, via docker) over go/internal/redaction/testdata/redaction-samples.yaml,
+platform/collector-gateway/otel-gateway-collector.yml in a local collector (the
+gateway's own image, via docker) over go/internal/redaction/testdata/redaction-samples.yml,
 as log body and as log attribute, and compares every result.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

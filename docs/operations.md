@@ -2,9 +2,9 @@
 
 ## Scheduled Scans
 
-`validate:python-deps` (pip-audit on the pinned Python requirements) and
-`build:ci-image-scan` (trivy on the 4 ci-tools images) also run on a
-pipeline schedule, so newly published vulnerabilities show up without a
+`build:ci-image-scan` (trivy on the 4 ci-tools images) and
+`validate:deps` (trivy on the hash-pinned ansible-lint requirements)
+also run on a pipeline schedule, so newly published vulnerabilities show up without a
 change in this repo. One-time setup in the GitLab UI: Build → Pipeline
 schedules → New schedule, target branch `main`, e.g. weekly. No other
 job runs on a schedule. Dependency versions are bumped by hand.

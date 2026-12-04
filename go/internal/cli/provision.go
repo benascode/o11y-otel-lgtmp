@@ -18,7 +18,7 @@ func (a *app) manifestsCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "manifests", Short: "Onboarding manifests"}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "validate",
-		Short: "Validate all manifests against manifests/schema.json",
+		Short: "Validate all manifests against observability/manifests/schema.json",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			root, err := a.root()
@@ -37,7 +37,7 @@ func (a *app) validateManifests(root string) error {
 		return err
 	}
 	if len(results) == 0 {
-		fmt.Fprintln(a.out, "No manifest files found under manifests/platforms/ or manifests/applications/")
+		fmt.Fprintln(a.out, "No manifest files found under observability/manifests/platforms/ or observability/manifests/applications/")
 		return nil
 	}
 	failed := false

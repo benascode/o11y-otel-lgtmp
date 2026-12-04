@@ -1,7 +1,7 @@
 // Package dashboard renders a per-system Grafana dashboard from one of the
-// templates in dashboards/templates/ and an onboarding manifest.
+// templates in observability/dashboards/templates/ and an onboarding manifest.
 //
-// One file per system, dashboards/<system_id>-<slug>.json. The dashboard
+// One file per system, observability/dashboards/<system_id>-<slug>.json. The dashboard
 // carries an "env" variable (the manifest's environments) that switches
 // the datasources every panel queries ("Mimir-<system_id>-${env}"), so
 // environment is not a folder level - Grafana's file provisioning only

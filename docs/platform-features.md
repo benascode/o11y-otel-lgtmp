@@ -23,19 +23,19 @@ by `<redacted:NAME>`, checked for RE2 compatibility by
 `validate-manifests` - example: 4721 masks the customer name in its
 "Created customer" log line). Metrics are not masked - their attributes
 are labels, which the Cardinality Rule keeps free of identifiers.
-Test patterns: `go/internal/redaction/testdata/redaction-samples.yaml`, run with
+Test patterns: `go/internal/redaction/testdata/redaction-samples.yml`, run with
 `go/internal/redaction` (local, needs docker - runs the generated
 processor in the gateway's own collector image).
 
 ### SLOs (G03, FR-10)
 
-SLOs are OpenSLO v1 files under `slo/<tenant>/` (examples: 4721
+SLOs are OpenSLO v1 files under `observability/slo/<tenant>/` (examples: 4721
 Kundenverwaltung 99.5% successful operations, 4720 checkout 99%).
 `go/internal/rules` converts them to OpenSLO v1alpha (the only
 version Sloth reads), lets Sloth (v0.16.0, in the CI image) generate the
 recording rules and adds multiwindow, multi-burn-rate alerts
 (`SLOFastBurn` 14.4x/6x, `SLOSlowBurn` 3x/1x) plus `SLONoData`. The
-result, `rules/<tenant>/slo.yaml`, is committed and loaded into the
+result, `observability/rules/<tenant>/slo.yml`, is committed and loaded into the
 Mimir ruler. **Missing data is never counted as success** (nor is zero
 traffic, whose SLI is 0/0 = NaN): it fires
 `SLONoData`, sets the system's status to "unknown" and lowers
@@ -44,7 +44,7 @@ traffic, whose SLI is 0/0 = NaN): it fires
 
 ### Baselines, Anomalies and Calendar (G04, FR-06)
 
-`rules/4721-prod/baseline.yaml` (hand-written, template for other
+`observability/rules/4721-prod/baseline.yml` (hand-written, template for other
 systems): Kundenverwaltung's throughput against the same hour of the
 week over the last three weeks, read from the raw span metrics. Two
 levels above and below the baseline (warning: max(30%, 2 stddev),
@@ -52,19 +52,19 @@ critical: max(60%, 4 stddev)) plus an absence alert. Lower bounds only
 alert during business hours; nothing alerts in the maintenance window.
 The calendar is a set of recording rules (`calendar:business_hours:bool`,
 `calendar:maintenance_window:bool`, Europe/Zurich incl. DST). Tests:
-`rules/4721-prod/tests/` (promtool unit tests and calendar cases at real
+`observability/rules/4721-prod/tests/` (promtool unit tests and calendar cases at real
 dates), run with `go/internal/rules`.
 
 ### Mimir Ruler
 
 G03, G04 and G08 run as Mimir ruler rules (enabled in
-`helm/values/mimir-values.yaml`, container `mimir-ruler`, tenant
-federation on). `rules/<tenant>/*.yaml` is loaded into namespace `repo`
+`platform/helm/mimir-values.yml`, container `mimir-ruler`, tenant
+federation on). `observability/rules/<tenant>/*.yaml` is loaded into namespace `repo`
 of that tenant by `go/internal/rules` in `tenants:rollout`
 (groups removed from the files are deleted, other namespaces are never
 touched). There is no Mimir Alertmanager: ruler alerts show up in
 Grafana's Alerting page as data-source-managed rules, without delivery.
-`validate:rules` checks on every MR that `rules/` matches its sources
+`validate:rules` checks on every MR that `observability/rules/` matches its sources
 and passes promtool.
 
 ### Storage Showback (G06, FR-09)
@@ -80,10 +80,10 @@ adjustable CHF/GiB-month price). Showback only, nothing is enforced.
 
 ### Service Status (G08, FR-08)
 
-Every tenant gets `rules/<tenant>/status.yaml`: `system:status:code`
+Every tenant gets `observability/rules/<tenant>/status.yml`: `system:status:code`
 0 functional, 1 degraded (slow SLO burn), 2 unknown (no telemetry for
 10 minutes, or an SLO without SLI data), 3 disrupted (fast SLO burn). Business services and their
-systems are defined in `services/business-services.yaml`; a federated
+systems are defined in `observability/services/business-services.yml`; a federated
 rule group in tenant `anonymous` computes `business_service:status:code`
 as the worst member state (unknown ranks above degraded, a missing
 member makes the service unknown). Dashboard: *Operator: Service Status*.
@@ -139,6 +139,6 @@ supports file-based secrets.
 ### Budget Early Warning (G15, NFR-05)
 
 `Tenant ingestion budget almost exhausted (>80% of daily budget)` in
-`alerting/shared/operator-ingestion-budget.yaml`: per tenant and signal,
+`observability/alerting/shared/operator-ingestion-budget.yml`: per tenant and signal,
 between 80 and 100% of the daily budget, before the enforcer throttles
 at 100%. Visible in Grafana only (no mail in this demo).

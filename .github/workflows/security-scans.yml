@@ -2,7 +2,8 @@
 name: Security scans
 
 # Weekly: new CVEs show up without any change in this repository.
-# pip-audit over the pinned CI requirements, trivy over the CI images.
+# trivy over the pinned Python requirements (ansible-lint) and the CI
+# images.
 on:  # yamllint disable-line rule:truthy
   schedule:
     - cron: "17 5 * * 1"
@@ -12,17 +13,18 @@ permissions: {}
 
 jobs:
   python-deps:
-    name: Python dependencies (pip-audit)
+    name: Python requirements (trivy)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
-    container: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - run: ci/scripts/pip-audit.sh
+      - uses: docker://ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        with:
+          args: fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL ci/ansible-lint
 
   images:
     name: CI images

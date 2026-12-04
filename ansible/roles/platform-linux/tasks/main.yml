@@ -1,7 +1,6 @@
 ---
-# Ansible translation of scripts/instrumentation-1286-linux-basis.sh -
-# installs and configures the platform's own OTel collector, rendering
-# instrumentation/platforms/1286-linux-basis/config.yaml directly (the single
+# Installs and configures the platform's own OTel collector, rendering
+# observability/instrumentation/platforms/1286-linux-basis/config.yml directly (the single
 # canonical copy - no separate mirror lives under this role's own
 # templates/ anymore). Platform-team-owned, no application awareness.
 
@@ -70,7 +69,7 @@
 
 - name: Deploy collector config
   ansible.builtin.template:
-    src: "{{ role_path }}/../../../instrumentation/platforms/1286-linux-basis/config.yaml"
+    src: "{{ role_path }}/../../../observability/instrumentation/platforms/1286-linux-basis/config.yml"
     dest: /etc/otelcol-contrib/config.yaml
     owner: root
     group: root
@@ -94,7 +93,7 @@
   # ${env:HOSTNAME} in the collector config would otherwise be empty
   # and startup would fail. /etc/os-release is already in systemd
   # EnvironmentFile syntax, reused directly for ${env:NAME}/
-  # ${env:VERSION_ID} - see instrumentation/platforms/1286-linux-basis/config.yaml's
+  # ${env:VERSION_ID} - see observability/instrumentation/platforms/1286-linux-basis/config.yml's
   # own comment.
   ansible.builtin.copy:
     dest: /etc/systemd/system/otelcol-contrib.service.d/override.conf

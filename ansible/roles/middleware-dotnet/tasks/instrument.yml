@@ -1,18 +1,18 @@
 ---
-# Translates scripts/instrumentation-4722-spesenabrechnung.sh. F03: the
+# Instruments 4722 Spesenabrechnung. F03: the
 # app exports to a local relay collector (service otelcol-app,
 # 127.0.0.1:4317), which sends to the Gateway over mTLS with this
 # application's own tenant certificate (role otlp_client_cert) - no
 # client-chosen tenant_id header any more. Separate from the platform
 # collector (otelcol-contrib) on the same VM; same binary.
 #
-# traefik_otlp_ip/pyroscope_internal_ip/tenant_id/service_namespace/
+# otlp_mtls_ip/pyroscope_internal_ip/tenant_id/service_namespace/
 # deployment_environment/app_owner/app_cost_center/app_size_class are
 # passed in via -e by the instrumentation-4722-spesenabrechnung CI job -
-# see instrumentation/middleware/dotnet/otel.env.template's own header
+# see observability/instrumentation/middleware/dotnet/otel.env.template's own header
 # for what each one is (service.name itself is set in-app via
 # ResourceBuilder.AddService(), not here - see
-# app/4722-spesenabrechnung/Program.cs). pyroscope_internal_ip is the
+# apps/4722-spesenabrechnung/Program.cs). pyroscope_internal_ip is the
 # one exception, not part of that template - see the Pyroscope tasks
 # below's own comment.
 
@@ -48,7 +48,7 @@
 - name: Extract Pyroscope .NET profiler
   # win_shell + Expand-Archive rather than community.windows.win_unzip -
   # this CI's .install_ansible_windows only installs ansible.windows
-  # (pinned 3.7.0, see .gitlab-ci.yml's own comment on why Galaxy
+  # (pinned 3.7.0, see ci/gitlab/gitlab-ci.yml's own comment on why Galaxy
   # collection installs are avoided here), not community.windows. This
   # matches Grafana's own documented Windows install commands exactly.
   ansible.windows.win_shell: >
@@ -68,7 +68,7 @@
       value: "http://127.0.0.1:4317"
     - name: OTEL_EXPORTER_OTLP_PROTOCOL
       value: grpc
-    # instrumentation/schema/core.yaml's Core Schema - picked up automatically by
+    # observability/instrumentation/schema/core.yml's Core Schema - picked up automatically by
     # the .NET SDK's ResourceBuilder.CreateDefault() env-var detector,
     # no code change needed (see Program.cs).
     - name: OTEL_RESOURCE_ATTRIBUTES
@@ -180,7 +180,7 @@
 
 - name: Deploy the otelcol-app collector config
   ansible.windows.win_template:
-    src: "{{ role_path }}/../../../instrumentation/middleware/dotnet/collector-config.yaml"
+    src: "{{ role_path }}/../../../observability/instrumentation/middleware/dotnet/collector-config.yml"
     dest: C:\ProgramData\otelcol-app\config.yaml
   notify: Restart otelcol-app
 

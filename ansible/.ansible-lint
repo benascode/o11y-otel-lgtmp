@@ -1,5 +1,5 @@
 ---
-# CI baseline (validate:ansible job in .gitlab-ci.yml) - "basic" profile
+# CI baseline (validate:ansible job in ci/gitlab/gitlab-ci.yml) - "basic" profile
 # with two rules relaxed for reasons specific to this repo, rather than
 # dropping the whole profile a notch.
 profile: basic

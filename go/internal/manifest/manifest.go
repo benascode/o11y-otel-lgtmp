@@ -1,5 +1,5 @@
 // Package manifest loads and validates the onboarding manifests under
-// manifests/{platforms,applications}/.
+// observability/manifests/{platforms,applications}/.
 package manifest
 
 import (
@@ -13,6 +13,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/benascode/o11y-otel-lgtmp/go/internal/repo"
 
 	"github.com/benascode/o11y-otel-lgtmp/go/internal/yamlx"
 
@@ -80,7 +82,7 @@ func Paths(root string) ([]string, error) {
 	for _, sub := range Subdirs {
 		// ReadDir, not Glob: an unreadable folder must be an error, not
 		// "no tenants" (which would remove their generated files).
-		dir := filepath.Join(root, "manifests", sub)
+		dir := filepath.Join(root, repo.Manifests, sub)
 		entries, err := os.ReadDir(dir)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -90,7 +92,15 @@ func Paths(root string) ([]string, error) {
 		}
 		var m []string
 		for _, e := range entries {
-			if !e.IsDir() && strings.HasSuffix(e.Name(), ".yaml") {
+			if e.IsDir() {
+				continue
+			}
+			// The repository uses .yml only. A .yaml manifest would be
+			// skipped silently - and its tenant treated as offboarded.
+			if strings.HasSuffix(e.Name(), ".yaml") {
+				return nil, fmt.Errorf("%s: rename to .yml (the repository uses .yml only)", filepath.Join(dir, e.Name()))
+			}
+			if strings.HasSuffix(e.Name(), ".yml") {
 				m = append(m, filepath.Join(dir, e.Name()))
 			}
 		}
@@ -197,7 +207,7 @@ func LoadAll(root string) ([]File, error) {
 	return files, nil
 }
 
-// Validator checks manifests against manifests/schema.json plus the rules
+// Validator checks manifests against observability/manifests/schema.json plus the rules
 // JSON Schema draft-07 cannot express (F18).
 type Validator struct {
 	schema *jsonschema.Schema
@@ -205,7 +215,7 @@ type Validator struct {
 
 // NewValidator compiles the schema of the repository at root.
 func NewValidator(root string) (*Validator, error) {
-	path := filepath.Join(root, "manifests", "schema.json")
+	path := filepath.Join(root, repo.Manifests, "schema.json")
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

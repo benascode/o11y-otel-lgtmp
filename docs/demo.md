@@ -16,7 +16,7 @@ rather than replaced - 4015 stays onboarded and monitored, it just no
 longer anchors a dedicated Use Case or alert - and the former UC5
 (Multi-Tenancy: Ingestion Budget Enforcement) moved up to fill the
 UC4 slot. The `Alerts` column pulls straight from
-[`alerting/`](../alerting) - see that directory's own README for the
+[`observability/alerting/`](../observability/alerting) - see that directory's own README for the
 full rule definitions and the [Runbook](#runbook) below for how to
 actually fire/clear each one live.
 
@@ -31,7 +31,7 @@ Systems no longer anchoring a use case of their own after this
 redesign (1294, 4015, 4087, 4721, 4722) stay fully instrumented and
 monitored in the fleet - they just don't get a dedicated presenter
 walkthrough, and their own alert rules were removed (see
-[`alerting/README.md`](../alerting/README.md)) rather than kept around
+[`observability/alerting/README.md`](../observability/alerting/README.md)) rather than kept around
 unused.
 
 ### Runbook
@@ -39,7 +39,7 @@ unused.
 For the presenter: how to actually run each Use Case live, end to end.
 Every alert here evaluates every `interval: 1m` with a `for: 1m`
 sustained-duration requirement, deliberately tuned short for a live
-demo (see [`alerting/`](../alerting)) - the underlying PromQL rate
+demo (see [`observability/alerting/`](../observability/alerting)) - the underlying PromQL rate
 windows are `[1m]` too, not the more usual `[5m]`, so the metric
 itself reflects a sudden load change within about a minute instead of
 slowly ramping over five. Every break job takes **~1-2 minutes** to
