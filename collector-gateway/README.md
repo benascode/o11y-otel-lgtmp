@@ -52,9 +52,9 @@ not a typed `kubernetes_manifest` - that CR kind hits a reproduced
 Pitfalls](../docs/known-pitfalls.md#known-pitfalls)), run by the `tenants:rollout`
 CI job on every onboarding-approval merge. Its tenant allowlist
 (`filter/reject_unknown_tenants`) is kept in sync with currently
-onboarded tenants by [`scripts/provision.py`](../scripts/provision.py)'s
-`update_gateway_tenant_allowlist()` - see that function's own
-docstring for why this file, specifically, needs to change on every
+onboarded tenants by `o11yctl provision`
+([`go/internal/provision/gateway.go`](../go/internal/provision/gateway.go))
+- see there for why this file, specifically, needs to change on every
 onboard/offboard, not just when someone hand-edits the collector
 config itself.
 

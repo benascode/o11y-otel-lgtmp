@@ -8,14 +8,14 @@ self-service, without ever needing access to this repo.
 Sizing drives both onboarding and update requests: environment
 retention (Eng: 10 days, AT/Prod: 30 days) × size class (S: 1 GB/day,
 M: 10 GB/day, L: 25 GB/day) gives each tenant's storage/daily-ingestion
-budget. `scripts/provision.py`'s `compute_overrides()` applies this
+budget. `go/internal/provision`'s `go/internal/provision/overrides.go` applies this
 automatically for every tenant on every manifest merge (see below,
 [B9](setup.md#b9-multi-tenancy-onboarding)) - no by-hand step in the actual
-flow. `python3 scripts/calculate-ingestion-budget.py --app <appname>
+flow. `o11yctl budget --app <appname>
 --env <eng|at|prod> --size <S|M|L>` predates the rate-limit/daily-budget
 decoupling ([B9](setup.md#b9-multi-tenancy-onboarding)) and still derives its
 printed rate-limit YAML from size the old way - only its storage-budget
-math still matches `compute_overrides()`; not updated since it's no
+math still matches `go/internal/provision/overrides.go`; not updated since it's no
 longer on the real path.
 
 Two ways to submit any request: the **self-service form**
@@ -86,12 +86,12 @@ merges anything itself. Also enabled: **"Pipelines must succeed"**
 under Merge checks (Settings > Merge requests) - blocks merging if
 `validate:*`/`build:terraform-plan` failed.
 
-And the same **provisioning + rollout**. [`scripts/provision.py`](../scripts/provision.py)
+And the same **provisioning + rollout**. [`go/internal/provision`](../go/internal/provision)
 reconciles **every** manifest (not just the one that changed, a full
 idempotent recompute): per-tenant Mimir/Loki/Tempo/Pyroscope ingestion
 limits (`helm/values/*-tenant-overrides.yaml`) and daily budgets
 (`helm/values/ingestion-daily-budgets.yaml`), one dashboard per system
-(`scripts/generate-system-dashboard.py`), one Grafana datasource
+(`go/internal/dashboard`), one Grafana datasource
 ConfigMap per tenant (`datasources/<tenant_id>.yaml`, a
 `deleteDatasources` tombstone after offboarding), the per-tenant mTLS
 CA/Issuer/client certificate (`tls-certs/`), and the gateway's tenant
@@ -102,12 +102,12 @@ included, 4087 (the platform itself) as well - no special-casing.
 
 These generated files are part of the **merge request itself**: the
 three `tenants:*-mr` jobs apply the manifest change to their checkout,
-run `provision.py`, and commit the manifest and every generated change
-in one commit ([`scripts/provisioning_sync.py`](../scripts/provisioning_sync.py)),
+run `go/internal/provision`, and commit the manifest and every generated change
+in one commit ([`go/internal/cli/provision.go`](../go/internal/cli/provision.go)),
 so the reviewer sees exactly what will be rolled out. `provision:check`
 (stage `validate`, merge request pipelines) fails if the committed files
 don't match the manifests - for a hand-written MR, or one rebased onto a
-newer `main`, run `python3 scripts/provision.py` and commit the result.
+newer `main`, run `o11yctl provision` and commit the result.
 After the merge, `tenants:apply` (every push to `main` touching
 `manifests/`) re-checks current `main` the same way (fail-closed: the
 cluster never gets a state that isn't in git) and hands the files to
@@ -159,7 +159,7 @@ array of platform System IDs, e.g. `'["1286"]'`) - see
 reference.
 
 The `tenants:create-mr` job (see
-[`scripts/create-onboarding-mr.py`](../scripts/create-onboarding-mr.py))
+[`go/internal/selfservice`](../go/internal/selfservice))
 turns the submitted fields into a manifest, validates it against [the
 schema](../manifests/schema.json), and opens an MR - one new file under
 `manifests/platforms/` or `manifests/applications/`, nothing else
@@ -191,7 +191,7 @@ JSON
 ```
 
 The `tenants:update-mr` job (see
-[`scripts/create-update-mr.py`](../scripts/create-update-mr.py)) - gated
+[`go/internal/selfservice`](../go/internal/selfservice)) - gated
 on `$UPDATE_SYSTEM_ID` specifically, so the same request can only
 ever start this job or `tenants:create-mr`/`tenants:offboarding-mr`,
 never more than one - finds the existing manifest by System ID,
@@ -221,14 +221,14 @@ JSON
 ```
 
 The `tenants:offboarding-mr` job (see
-[`scripts/create-offboarding-mr.py`](../scripts/create-offboarding-mr.py)) -
+[`go/internal/selfservice`](../go/internal/selfservice)) -
 gated on `$OFFBOARDING_SYSTEM_ID` specifically, so the same request
 can only ever start this job or `tenants:create-mr` above, never
 both/neither - finds the existing manifest by System ID under
 `manifests/{platforms,applications}/` and opens an MR that deletes it.
 Once merged, the removal drops the tenant's ingestion-budget override,
 deletes its dashboard file outright (`cleanup_orphaned_dashboards()` in
-`scripts/provision.py` - unlike datasources, dashboard provisioning
+`go/internal/provision` - unlike datasources, dashboard provisioning
 already tracks file deletions on its own, so no tombstone is needed
 here), rewrites its datasource ConfigMap to a `deleteDatasources`
 tombstone (Grafana's datasource provisioning is add/update-only,

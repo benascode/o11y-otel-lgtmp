@@ -34,6 +34,8 @@ case "${component}" in
     # Two states: the CRs need the CRDs the stack's Helm releases install,
     # so apply stack -> crs and destroy in reverse.
     if [ "${action}" = destroy ]; then
+      # Required input without effect on a destroy (the CronJobs go too).
+      export TF_VAR_o11yctl_image="${TF_VAR_o11yctl_image:-ghcr.io/destroy/o11yctl:destroy@sha256:0000000000000000000000000000000000000000000000000000000000000000}"
       tf observability-stack-crs destroy
       tf observability-stack destroy
     else

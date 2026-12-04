@@ -116,7 +116,7 @@ resource "kubernetes_manifest" "cluster_issuer_internal_ca" {
 # NFR-04 mTLS rollout, Phase 3 (README "Open Points") - the Gateway's
 # OWN TLS identity for its per-tenant otlp/tenant-<id> receivers
 # (collector-gateway/otel-gateway-collector.yaml, wired in by
-# scripts/provision.py's update_gateway_tenant_mtls_receivers()). One
+# go/internal/provision/gateway.go). One
 # shared server cert for every tenant receiver - only the CLIENT
 # ca_file differs per tenant (Phase 2's own per-tenant Certificates).
 #

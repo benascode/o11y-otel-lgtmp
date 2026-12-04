@@ -162,7 +162,7 @@ exporters:
     # after an AKS node reimage) within ~40 s and reconnect, instead of
     # retrying into it with DeadlineExceeded until a restart. The
     # Gateway's tenant receiver permits pings every >= 10 s (see
-    # scripts/provision.py).
+    # go/internal/provision).
     keepalive:
       time: 30s
       timeout: 10s

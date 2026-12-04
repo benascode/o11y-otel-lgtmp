@@ -102,13 +102,9 @@ jobs:
       # Like the Tenants workflow (GitLab tenants:apply): only roll out a
       # revision whose generated files match its manifests.
       - if: steps.scope.outputs.tenants == 'true'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.15"
+        uses: ./.github/actions/o11yctl
       - if: steps.scope.outputs.tenants == 'true'
-        run: |
-          pip install --quiet -r ci/requirements/onboarding.txt
-          python3 scripts/provisioning_sync.py --check
+        run: o11yctl provision --check
       - id: fleets
         env:
           SCOPE: ${{ inputs.scope }}
@@ -129,6 +125,63 @@ jobs:
           else
             echo "platform=[]" >> "$GITHUB_OUTPUT"; echo "apps=[]" >> "$GITHUB_OUTPUT"
           fi
+
+  # The o11yctl image of the in-cluster CronJobs, built from this commit's
+  # go/ (tag = source hash, ci/scripts/o11yctl-image.sh) on every run -
+  # never an existing tag reused without knowing who pushed it. Only
+  # from main, like everything bound to the demo environment.
+  o11yctl-image:
+    name: o11yctl image
+    needs: setup
+    if: needs.setup.outputs.stack == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: name
+        env:
+          OVERRIDE: ${{ vars.O11YCTL_IMAGE }}
+        run: |
+          echo "name=${OVERRIDE:-ghcr.io/${GITHUB_REPOSITORY,,}/o11yctl}" >> "$GITHUB_OUTPUT"
+          echo "tag=$(ci/scripts/o11yctl-image.sh)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: go
+          push: true
+          tags: ${{ steps.name.outputs.name }}:${{ steps.name.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=o11yctl
+          cache-to: type=gha,scope=o11yctl,mode=max
+          provenance: mode=max
+          sbom: true
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ steps.name.outputs.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - id: ref
+        env:
+          IMAGE: ${{ steps.name.outputs.name }}:${{ steps.name.outputs.tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "image=${IMAGE}@${DIGEST}" | tee -a "$GITHUB_OUTPUT"
 
   infra:
     name: 1 Infra (AKS + network)
@@ -160,7 +213,7 @@ jobs:
 
   observability-stack:
     name: 2 Observability stack
-    needs: [setup, infra]
+    needs: [setup, infra, o11yctl-image]
     if: ${{ !cancelled() && !failure() && needs.setup.outputs.stack == 'true' }}
     runs-on: *runner
     timeout-minutes: 90
@@ -172,6 +225,9 @@ jobs:
       TF_VAR_cert_manager_client_secret: ${{ secrets.CERT_MANAGER_CLIENT_SECRET }}
       TF_VAR_grafana_admin_password: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
       TF_VAR_openclaw_hooks_token: ${{ secrets.OPENCLAW_HOOKS_TOKEN }}
+      # Empty only if the image job did not run - Terraform's input
+      # validation then stops the run.
+      TF_VAR_o11yctl_image: ${{ needs.o11yctl-image.outputs.image }}
     steps:
       - *checkout
       - uses: ./.github/actions/azure-setup
@@ -198,6 +254,7 @@ jobs:
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
+      - uses: ./.github/actions/o11yctl
       - run: ci/scripts/tenants-rollout.sh
       - *cleanup
 

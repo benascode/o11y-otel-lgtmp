@@ -101,7 +101,7 @@
   with gRPC keepalive on the VMs' `otlp/host` exporter
   (`instrumentation/platforms/{1286-linux,1229-windows}-basis/config.yaml`)
   and a matching keepalive enforcement policy on the Gateway's tenant
-  receivers (`scripts/provision.py`). Takes effect on a VM once its
+  receivers (`go/internal/provision`). Takes effect on a VM once its
   config is rolled out again by the platform pipeline.
 - **`tenants:apply` and `tenants:rollout` used to run in two separate
   pipelines instead of one** - `tenants:apply`'s own script does a
@@ -343,13 +343,13 @@
   instead of indented two spaces under the key) - valid YAML, but
   `validate:yaml`'s yamllint flagged it as a real indentation error on
   the very first generated onboarding manifest, blocking that MR's
-  pipeline. `create-onboarding-mr.py`'s `yaml.safe_dump()` produced
+  pipeline. `go/internal/selfservice`'s `yaml.safe_dump()` produced
   this by default; fixed with the standard PyYAML workaround (a
   `SafeDumper` subclass overriding `increase_indent` to force
   `indentless=False`).
 - **A merge request created via the GitLab API sometimes doesn't get a
   pipeline on its own - but explicitly forcing one is worse** -
-  `create-onboarding-mr.py`/`create-offboarding-mr.py` create the
+  `go/internal/selfservice`/`go/internal/selfservice` create the
   branch, then the commit, then the MR (in that order), all as separate
   back-to-back API calls rather than a normal git push. Found live on
   the very first real onboarding MR: it sat at "Pipelines: 0",
@@ -489,9 +489,9 @@
   unlike datasources - found live while manually staging all 14
   manifests out of `manifests/{platforms,applications}/` to reset the
   repo to a "nothing onboarded" state for an E2E demo, worked around by
-  hand with `git rm` at the time. Root cause: `scripts/provision.py`'s
+  hand with `git rm` at the time. Root cause: `go/internal/provision`'s
   `regenerate_dashboards()` only ever adds/updates
-  (`generate-system-dashboard.py` writes one JSON file per manifest, but
+  (`go/internal/dashboard` writes one JSON file per manifest, but
   nothing ever removed the file for a manifest that's since gone).
   Grafana's *datasource* provisioning has the same add/update-only
   limitation, already handled correctly via a `deleteDatasources`
@@ -499,10 +499,10 @@
   *dashboard* provisioning is different: it already tracks file
   deletions on its own, so the actual fix for dashboards is simpler,
   just delete the file. Fixed via a new `cleanup_orphaned_dashboards()`
-  in `scripts/provision.py`, called from `main()` right after
+  in `go/internal/provision`, called from `main()` right after
   `regenerate_dashboards()`: for each `dashboards/{prod,eng,at}/`,
   match each file's leading `<system_id>-` (its filenames are always
-  `<system_id>-<slug>.json`, written by `generate-system-dashboard.py`)
+  `<system_id>-<slug>.json`, written by `go/internal/dashboard`)
   against the System IDs of currently-manifested tenants for that
   environment, and delete any file whose ID isn't among them. Needed by
   the self-service offboarding milestone above (a merged
@@ -1174,8 +1174,8 @@
   than pick a generous placeholder nobody could verify against), not a
   bug. Resolved by bumping `9001-aks-cluster.yaml` to size `L` (in the
   separate onboarding repo, at the time) and regenerating the override in
-  `helm/values/mimir-values.yaml`/`loki-values.yaml` to match (`python3
-  scripts/calculate-ingestion-budget.py --app 9001 --env prod --size L`)
+  `helm/values/mimir-values.yaml`/`loki-values.yaml` to match (`o11yctl
+  budget --app 9001 --env prod --size L`)
   - confirmed the discard counter stopped climbing after applying it.
 
 - **Per-system dashboards silently overwrote each other in Grafana across
@@ -1206,13 +1206,13 @@
 - **Every generated dashboard displayed the wrong tenant's data**,
   despite each having its own correct `uid`/tenant ID: they all
   referenced the same generic `Mimir`/`Loki` Grafana datasources
-  (pinned to one tenant, `4087-prod`), because `generate-system-dashboard.py`
+  (pinned to one tenant, `4087-prod`), because `go/internal/dashboard`
   defaulted to those names and nothing gave each tenant its own
   datasource. Only surfaced once several tenants actually had live
   dashboards side by side (each one's panels quietly showed identical
   numbers). Fixed by giving every tenant its own
   `Mimir-<tenant_id>`/`Loki-<tenant_id>`/`Tempo-<tenant_id>` triplet
-  (`scripts/provision.py`'s `update_grafana_datasources()`) and changing
+  (`go/internal/provision`'s `go/internal/provision/datasources.go`) and changing
   the generator's default to match. A related, separate bug surfaced
   fixing this, back when onboarding still lived in its own separate
   repo: its `tenants:apply` CI job's `git add` command never listed
@@ -1544,7 +1544,7 @@
   Shop's own services** - previously left as an honestly-flagged
   "unverified" gap (see [B10](setup.md#b10-telemetry-schema)), closed out once
   the full fleet was onboarded and real UC3 traffic existed to check
-  against. Ran `scripts/trigger-uc3-transaction.py`'s own request by
+  against. Ran `o11yctl demo uc3-request`'s own request by
   hand (the script itself hit a local Python SSL cert-store issue in
   this sandbox unrelated to the target - `curl` against the same URL
   worked fine, confirming the site's own TLS was never the problem),

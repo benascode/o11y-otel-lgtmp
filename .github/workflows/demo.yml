@@ -53,6 +53,9 @@ jobs:
       - uses: ./.github/actions/azure-setup
         with:
           kubeconfig: "true"
+      # Only UC4's flood runs o11yctl on the runner.
+      - if: inputs.scenario == 'uc4-break'
+        uses: ./.github/actions/o11yctl
       - env:
           SCENARIO: ${{ inputs.scenario }}
         run: ci/scripts/demo.sh "${SCENARIO}"

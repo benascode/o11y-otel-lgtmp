@@ -1,6 +1,6 @@
 ---
 # Expected calendar values (rules/4721-prod/baseline.yaml, group
-# "calendar") at real dates - checked by scripts/test-rules.py, which
+# "calendar") at real dates - checked by go/internal/rules, which
 # evaluates the recording rules' formulas at each timestamp (promtool
 # unit tests always start at the Unix epoch).
 cases:

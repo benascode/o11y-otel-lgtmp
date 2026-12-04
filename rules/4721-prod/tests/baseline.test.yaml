@@ -1,9 +1,9 @@
 ---
-# promtool test rules (run by scripts/test-rules.py). Checks the G04
+# promtool test rules (run by go/internal/rules). Checks the G04
 # baseline alerts and the G08 status model of tenant 4721-prod. promtool
 # always starts at the Unix epoch (Thursday 1970-01-01 00:00 UTC = 01:00
 # local), so the series below are placed relative to that; the calendar
-# formulas are tested at real dates by scripts/test-rules.py
+# formulas are tested at real dates by go/internal/rules
 # (rules/4721-prod/tests/calendar-cases.yaml).
 rule_files:
   - ../baseline.yaml

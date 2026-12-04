@@ -116,7 +116,7 @@ groups:
           # live this one still had a stale "-prod" left over from
           # before the one-dashboard-per-system redesign dropped env
           # from the dashboard uid entirely (see
-          # scripts/generate-system-dashboard.py), so the dashboard's
+          # go/internal/dashboard), so the dashboard's
           # alert-linked heart icon silently never rendered.
           __dashboardUid__: "system-4720"
           __panelId__: "71"

@@ -41,3 +41,12 @@ variable "openclaw_hooks_token" {
   default     = ""
   sensitive   = true
 }
+
+variable "o11yctl_image" {
+  type        = string
+  description = "o11yctl image of the in-cluster CronJobs (budget enforcer, storage usage), as name:tag@sha256:digest. The deploy pipelines build it from go/ (ci/scripts/o11yctl-image.sh) and pass it in."
+  validation {
+    condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$", var.o11yctl_image))
+    error_message = "o11yctl_image must be pinned by tag and digest (name:tag@sha256:...)."
+  }
+}

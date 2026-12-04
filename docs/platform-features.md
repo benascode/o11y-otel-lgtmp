@@ -17,21 +17,21 @@ Attributes whose *name* marks a credential (`password`, `api_key`,
 `authorization`, `cookie`, ...) are deleted outright. Values nested
 deeper than one level are not reached (OTTL's replace functions don't
 recurse).
-The catalog is `REDACTION_BASE` in `scripts/provision.py`; a system adds
+The catalog is `REDACTION_BASE` in `go/internal/provision`; a system adds
 its own rules in its manifest (`redaction.patterns`, RE2 regex, replaced
 by `<redacted:NAME>`, checked for RE2 compatibility by
 `validate-manifests` - example: 4721 masks the customer name in its
 "Created customer" log line). Metrics are not masked - their attributes
 are labels, which the Cardinality Rule keeps free of identifiers.
-Test patterns: `scripts/testdata/redaction-samples.yaml`, run with
-`scripts/test-redaction.py` (local, needs docker - runs the generated
+Test patterns: `go/internal/redaction/testdata/redaction-samples.yaml`, run with
+`go/internal/redaction` (local, needs docker - runs the generated
 processor in the gateway's own collector image).
 
 ### SLOs (G03, FR-10)
 
 SLOs are OpenSLO v1 files under `slo/<tenant>/` (examples: 4721
 Kundenverwaltung 99.5% successful operations, 4720 checkout 99%).
-`scripts/generate-rules.py` converts them to OpenSLO v1alpha (the only
+`go/internal/rules` converts them to OpenSLO v1alpha (the only
 version Sloth reads), lets Sloth (v0.16.0, in the CI image) generate the
 recording rules and adds multiwindow, multi-burn-rate alerts
 (`SLOFastBurn` 14.4x/6x, `SLOSlowBurn` 3x/1x) plus `SLONoData`. The
@@ -53,14 +53,14 @@ alert during business hours; nothing alerts in the maintenance window.
 The calendar is a set of recording rules (`calendar:business_hours:bool`,
 `calendar:maintenance_window:bool`, Europe/Zurich incl. DST). Tests:
 `rules/4721-prod/tests/` (promtool unit tests and calendar cases at real
-dates), run with `scripts/test-rules.py`.
+dates), run with `go/internal/rules`.
 
 ### Mimir Ruler
 
 G03, G04 and G08 run as Mimir ruler rules (enabled in
 `helm/values/mimir-values.yaml`, container `mimir-ruler`, tenant
 federation on). `rules/<tenant>/*.yaml` is loaded into namespace `repo`
-of that tenant by `scripts/sync-mimir-rules.py` in `tenants:rollout`
+of that tenant by `go/internal/rules` in `tenants:rollout`
 (groups removed from the files are deleted, other namespaces are never
 touched). There is no Mimir Alertmanager: ruler alerts show up in
 Grafana's Alerting page as data-source-managed rules, without delivery.
@@ -69,7 +69,7 @@ and passes promtool.
 
 ### Storage Showback (G06, FR-09)
 
-The hourly `storage-usage` CronJob (`scripts/storage-usage.py`) lists
+The hourly `storage-usage` CronJob (`go/internal/storageusage`) lists
 the four telemetry containers with a read/list-only SAS and pushes
 `demo_storage_bytes{tenant, signal}` plus each tenant's showback budget
 (`demo_storage_budget_bytes`, manifest size: S=5, M=50, L=125 GiB,

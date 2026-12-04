@@ -1,7 +1,7 @@
 {
   "title": "Operator: SLO Overview",
   "uid": "operator-slo-overview",
-  "description": "G03 (FR-10): SLOs from OpenSLO files (slo/<tenant>/), recorded by the Mimir ruler (Sloth rules, scripts/generate-rules.py). Pick the tenant's Mimir data source. Missing data is not counted as success: it lowers the data coverage and fires SLONoData.",
+  "description": "G03 (FR-10): SLOs from OpenSLO files (slo/<tenant>/), recorded by the Mimir ruler (Sloth rules, go/internal/rules). Pick the tenant's Mimir data source. Missing data is not counted as success: it lowers the data coverage and fires SLONoData.",
   "annotations": {
     "list": [
       {

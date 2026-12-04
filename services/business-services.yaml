@@ -1,6 +1,6 @@
 ---
 # G08 (FR-08): business services and the systems (system_id from
-# manifests/) they depend on. scripts/generate-rules.py turns this into
+# manifests/) they depend on. go/internal/rules turns this into
 # business_service:status:code (rules/anonymous/business-services.yaml):
 # the worst status of its member systems in env (default prod) -
 # 0 functional, 1 degraded, 2 unknown, 3 disrupted.

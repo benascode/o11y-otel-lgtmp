@@ -1,5 +1,5 @@
 ---
-# G03 (FR-10): OpenSLO v1 source - scripts/generate-rules.py turns it
+# G03 (FR-10): OpenSLO v1 source - go/internal/rules turns it
 # into Mimir ruler rules (rules/4721-prod/slo.yaml) via Sloth.
 # SLI: share of Kundenverwaltung spans (HTTP handling and its database
 # calls) that did not end in an error, from Tempo's span metrics.

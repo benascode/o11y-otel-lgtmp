@@ -7,7 +7,7 @@ not enforced for a tenant`). The alert message names either a tenant
 
 Background: daily ingestion budgets come from
 `helm/values/ingestion-daily-budgets.yaml` (generated from each tenant's
-manifest by `scripts/provision.py`), are rolled out by the
+manifest by `go/internal/provision`), are rolled out by the
 `tenants:rollout` CI job as the `tenant-ingestion-budgets` ConfigMap in
 the `observability` namespace, and are enforced every 2 minutes by the
 `ingestion-midnight-snapshot` CronJob there. Each run pushes per-tenant

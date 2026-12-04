@@ -265,6 +265,8 @@ variables:
   AKS_CLUSTER_NAME: aks-otel-demo
   TF_STATE_NAME: demo
   TF_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}"
+  # Go toolchain for o11yctl (go/), same version as go/go.mod.
+  GO_IMAGE: golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
 
 # ---------------------------------------------------------------------------
 # build stage (ci-image-* part) - builds/pushes the 4 images
@@ -316,7 +318,9 @@ variables:
       --cache-repo "${CI_REGISTRY_IMAGE}/ci-tools/cache"
   rules:
     - !reference [.skip_self_service_requests, rules]
-    - if: '$CI_PIPELINE_SOURCE == "web"'
+    # Main only, also for manual runs: the deploy jobs pull :v1, so
+    # no other branch may overwrite it.
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -409,6 +413,69 @@ build:ci-image-scan:
       changes:
         - ci/images/Dockerfile
 
+# ---------------------------------------------------------------------------
+# o11yctl (go/): the platform CLI every job below calls - manifests,
+# provisioning, rules, self-service requests, demo helpers. Built once
+# per pipeline from its own commit and handed on as an artifact (a
+# static binary, runs in any job image), in every pipeline - each can
+# have a consumer. expire_in covers manual buttons clicked later.
+# ---------------------------------------------------------------------------
+build:o11yctl:
+  stage: validate
+  image: $GO_IMAGE
+  script:
+    - CGO_ENABLED=0 go -C go build -trimpath -o "${CI_PROJECT_DIR}/o11yctl-bin/o11yctl" ./cmd/o11yctl
+    # Tag of the CronJob image (build:o11yctl-image), a hash of go/.
+    - echo "O11YCTL_TAG=$(ci/scripts/o11yctl-image.sh)" > o11yctl.env
+  artifacts:
+    paths:
+      - o11yctl-bin/
+    reports:
+      dotenv: o11yctl.env
+    expire_in: 1 week
+  # Explicit rule: a job without rules is left out of merge request
+  # pipelines, where its consumers run too.
+  rules:
+    - when: on_success
+
+# Jobs that call o11yctl: extend this and keep the needs: entry.
+.o11yctl:
+  needs:
+    - job: build:o11yctl
+  before_script:
+    - export PATH="${CI_PROJECT_DIR}/o11yctl-bin:${PATH}"
+
+validate:go:
+  stage: validate
+  image: $GO_IMAGE
+  needs: []
+  script:
+    - go -C go mod tidy -diff
+    - go -C go vet ./...
+    - go -C go test -race ./...
+  rules:
+    - !reference [.skip_self_service_requests, rules]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &go_paths
+        - go/**/*
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: *go_paths
+
+validate:go-lint:
+  stage: validate
+  image: golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481
+  needs: []
+  script:
+    - cd go && golangci-lint run ./...
+  rules:
+    - !reference [.skip_self_service_requests, rules]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *go_paths
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: *go_paths
+
 validate:yaml:
   stage: validate
   image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
@@ -489,8 +556,8 @@ validate:python:
         - ci/requirements/python-lint.txt
 
 # G03/G04/G08: rules/ in sync with its sources (OpenSLO files in slo/,
-# manifests, services/business-services.yaml - scripts/generate-rules.py
-# --check, with Sloth) and correct (scripts/test-rules.py: promtool check
+# manifests, services/business-services.yaml - o11yctl rules generate
+# --check, with Sloth) and correct (o11yctl rules test: promtool check
 # rules, the tenants' unit tests and calendar cases). Sloth and promtool
 # come with the CI image (ci/images/Dockerfile); an image built before
 # they were added makes this job exit 77 = warning, not a silent pass.
@@ -499,20 +566,21 @@ validate:rules:
   # same pipeline, and needs: can't point at a later stage.
   stage: build
   image: $CI_REGISTRY_IMAGE/ci-tools/terraform:v1
+  extends: .o11yctl
   needs:
+    - job: build:o11yctl
     - job: build:ci-image-terraform
       optional: true
   allow_failure:
     exit_codes: [77]
   script:
-    - python3 -c 'import yaml' 2>/dev/null || tdnf install -y -q python3-pyyaml >/dev/null
     - |
       if ! command -v sloth >/dev/null || ! command -v promtool >/dev/null; then
         echo "CI image has no sloth/promtool yet (rebuilt by build:ci-image-terraform on main) - rules NOT validated"
         exit 77
       fi
-    - python3 scripts/generate-rules.py --check
-    - python3 scripts/test-rules.py
+    - o11yctl rules generate --check
+    - o11yctl rules test
   rules:
     - !reference [.skip_self_service_requests, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -521,8 +589,7 @@ validate:rules:
         - slo/**/*
         - services/**/*
         - manifests/**/*
-        - scripts/generate-rules.py
-        - scripts/test-rules.py
+        - go/**/*
         - ci/images/Dockerfile
     - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -577,46 +644,40 @@ validate:ansible:
 
 validate:manifests:
   stage: validate
-  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+  image: $GO_IMAGE
+  extends: .o11yctl
   script:
-    - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
-    - pip install --quiet -r ci/requirements/onboarding.txt
-    - python3 scripts/validate-manifests.py
+    - o11yctl manifests validate
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - manifests/**/*
-        - ci/requirements/onboarding.txt
+        - go/**/*
     - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_PIPELINE_SOURCE == "api" && ($SYSTEM_ID || $UPDATE_SYSTEM_ID || $OFFBOARDING_SYSTEM_ID)'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - manifests/**/*
-        - ci/requirements/onboarding.txt
+        - go/**/*
 
-# Fails a merge request whose committed generated files (scripts/
-# provision.py output) don't match its manifests - they are committed
-# in the MR now, not pushed to main after the merge (see
-# scripts/provisioning_sync.py). The onboarding/update/offboarding MR
-# jobs include them automatically; a hand-written MR, or one rebased
-# onto a newer main, needs `python3 scripts/provision.py` + commit.
+# Fails a merge request whose committed generated files (`o11yctl
+# provision` output) don't match its manifests - they are committed in
+# the MR, not pushed to main after the merge. The onboarding/update/
+# offboarding MR jobs include them automatically; a hand-written MR, or
+# one rebased onto a newer main, needs `o11yctl provision` + commit.
 # The job log lists the stale files.
 provision:check:
   stage: validate
-  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+  image: $GO_IMAGE
+  extends: .o11yctl
   script:
-    - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
-    - pip install --quiet -r ci/requirements/onboarding.txt
-    - python3 scripts/provisioning_sync.py --check
+    - o11yctl provision --check
   rules:
     - !reference [.skip_self_service_requests, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - manifests/**/*
-        - scripts/provision.py
-        - scripts/provisioning_sync.py
-        - scripts/generate-system-dashboard.py
-        - ci/requirements/onboarding.txt
+        - go/**/*
         - helm/values/*-tenant-overrides.yaml
         - helm/values/ingestion-daily-budgets.yaml
         - collector-gateway/otel-gateway-collector.yaml
@@ -711,16 +772,18 @@ validate:dockerfile:
     name: hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552
     entrypoint: [""]
   script:
-    - hadolint --failure-threshold error ci/images/Dockerfile
+    - hadolint --failure-threshold error ci/images/Dockerfile go/Dockerfile
   rules:
     - !reference [.skip_self_service_requests, rules]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - ci/images/Dockerfile
+        - go/Dockerfile
     - if: '$CI_PIPELINE_SOURCE == "web"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - ci/images/Dockerfile
+        - go/Dockerfile
 
 # Schema validation of every Kubernetes resource this repo keeps as
 # plain YAML - validate:yaml only checks YAML syntax, not whether a
@@ -835,7 +898,7 @@ validate:iac:
 #      observability platform owner's job.
 #   2. tenants:apply - on every push to main that touches manifests/
 #      (i.e. once an onboarding MR is merged), reconciles every manifest
-#      into this same checkout (scripts/provision.py) and commits the
+#      into this same checkout (o11yctl provision) and commits the
 #      result directly - no second MR, a human already reviewed the
 #      manifest at merge time.
 #   3. pages - publishes form/index.html as the self-service form. Also
@@ -862,47 +925,64 @@ validate:iac:
 # main's branch protection.
 tenants:create-mr:
   stage: tenants
-  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+  image: $GO_IMAGE
+  extends: .o11yctl
+  # Opens the request only after the repository validated.
+  needs:
+    - job: build:o11yctl
+    - job: validate:manifests
+      optional: true
+    - job: validate:yaml
+      optional: true
   script:
-    - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
-    - pip install --quiet -r ci/requirements/onboarding.txt
-    - python3 scripts/create-onboarding-mr.py
+    - o11yctl selfservice onboard
   rules:
     # $SYSTEM_ID guards against a run without the form's variables
-    # reaching create-onboarding-mr.py at all - it exits 1 anyway in that
+    # reaching o11yctl selfservice onboard at all - it exits 1 anyway in that
     # case, this just fails fast. Only ever started from the form (via
     # GitLab's "Run pipeline" page) or a manual web run.
     - if: '($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $SYSTEM_ID'
 
 # Updates an already-onboarded system's owner/environments (e.g. a
-# T-shirt size change) - see scripts/create-update-mr.py's own comment
-# for why this is deliberately narrower than tenants:create-mr
+# T-shirt size change) - see go/internal/selfservice for why this is deliberately narrower than tenants:create-mr
 # (system_id/type/name stay fixed identity, only owner/environments are
 # replaced). Gated on $UPDATE_SYSTEM_ID specifically, a different
 # variable than $SYSTEM_ID/$OFFBOARDING_SYSTEM_ID, so the form/a
 # trigger call can only ever start one of these three jobs.
 tenants:update-mr:
   stage: tenants
-  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+  image: $GO_IMAGE
+  extends: .o11yctl
+  # Opens the request only after the repository validated.
+  needs:
+    - job: build:o11yctl
+    - job: validate:manifests
+      optional: true
+    - job: validate:yaml
+      optional: true
   script:
-    - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
-    - pip install --quiet -r ci/requirements/onboarding.txt
-    - python3 scripts/create-update-mr.py
+    - o11yctl selfservice update
   rules:
     - if: '($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $UPDATE_SYSTEM_ID'
 
 # Reverse of tenants:create-mr above (self-service offboarding) -
-# see scripts/create-offboarding-mr.py's own comment. Gated on
+# see go/internal/selfservice. Gated on
 # $OFFBOARDING_SYSTEM_ID specifically, a different variable than
 # $SYSTEM_ID above, so the form/a trigger call can only ever start one
 # of these two jobs, never both/neither for the same call.
 tenants:offboarding-mr:
   stage: tenants
-  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+  image: $GO_IMAGE
+  extends: .o11yctl
+  # Opens the request only after the repository validated.
+  needs:
+    - job: build:o11yctl
+    - job: validate:manifests
+      optional: true
+    - job: validate:yaml
+      optional: true
   script:
-    - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
-    - pip install --quiet -r ci/requirements/onboarding.txt
-    - python3 scripts/create-offboarding-mr.py
+    - o11yctl selfservice offboard
   rules:
     - if: '($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $OFFBOARDING_SYSTEM_ID'
 
@@ -928,7 +1008,9 @@ tenants:offboarding-mr:
 # comment).
 tenants:apply:
   stage: tenants
-  image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+  # Go image: git for the re-sync below, and the toolchain to build
+  # o11yctl from the main it verifies (not from this pipeline's commit).
+  image: $GO_IMAGE
   # Serializes this job and tenants:rollout across ALL pipelines
   # (GitLab's own mutual-exclusion primitive, Free tier) - merging
   # several onboarding MRs close together starts that many pipelines,
@@ -939,10 +1021,6 @@ tenants:apply:
     # Full history: PROVISIONED_ORDER below counts main's first-parent
     # commits, a shallow clone would cap that count.
     GIT_DEPTH: "0"
-  before_script:
-    - apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates >/dev/null
-    - python3 -m venv .venv && . .venv/bin/activate && pip install --quiet --upgrade pip
-    - pip install --quiet -r ci/requirements/onboarding.txt
   script:
     # Re-sync to the real, current main instead of this pipeline's
     # pinned commit (found live: `Checking out 5e2d13c9 as detached
@@ -952,17 +1030,17 @@ tenants:apply:
     - git fetch origin main
     - git checkout origin/main
     # Verify, don't commit: the generated files are committed in the
-    # merge request together with the manifest change (scripts/
-    # provisioning_sync.py, checked there by provision:check). Before,
-    # this job ran provision.py and pushed the result to main with
+    # merge request together with the manifest change (checked there by
+    # provision:check). Before, this job ran the generator and pushed the result to main with
     # GITLAB_API_TOKEN (`git push -o ci.skip`) - main was briefly
     # inconsistent after every merge, reviewers never saw the generated
     # changes, and the token needed push rights on main. Fail-closed if
     # main is still out of date (e.g. two MRs generated against the
     # same older main, merged back to back): the cluster never gets a
-    # state that isn't in git. Fix: run `python3 scripts/provision.py`
-    # on current main and merge that via an MR.
-    - python3 scripts/provisioning_sync.py --check
+    # state that isn't in git. Fix: run `o11yctl provision` on current
+    # main and merge that via an MR. tenants:rollout uses this binary.
+    - CGO_ENABLED=0 go -C go build -trimpath -o "${CI_PROJECT_DIR}/o11yctl-bin/o11yctl" ./cmd/o11yctl
+    - o11yctl-bin/o11yctl provision --check
     - git archive --format=tar.gz -o provisioned-main.tar.gz HEAD
     - echo "Verified main $(git rev-parse --short HEAD) - handed to tenants:rollout"
     # Commit identity for tenants:rollout's newest-wins guard (see there).
@@ -977,12 +1055,13 @@ tenants:apply:
   # checkout - that left files deleted on main (an offboarded tenant's
   # dashboard/certs) in place for Terraform's fileset() to pick up, and
   # mixed newer data with older Terraform code. (Before, the list of
-  # single files also had to track everything provision.py writes -
+  # single files also had to track everything provisioning writes -
   # found live after a rebuild: tls-certs was missing, and the gateway
   # hung in Init.) expire_in kept short: same-pipeline relay only.
   artifacts:
     paths:
       - provisioned-main.tar.gz
+      - o11yctl-bin/
     reports:
       dotenv: provisioned.env
     # Not just a same-pipeline relay: tenants:rollout can also be a
@@ -1017,7 +1096,7 @@ tenants:apply:
         - terraform/environments/tenants/**/*
         - alerting/**/*
         # Same manual condition as tenants:rollout's, which needs: this job.
-        - scripts/sync-mimir-rules.py
+        - go/**/*
 
 # GitLab Pages: publishes form/index.html as the self-service onboarding
 # form. Job must be named "pages", artifact path must be "public" - both
@@ -1489,6 +1568,56 @@ deploy:infra:
 # a conscious click), while THIS job stays unattended - so the operator
 # only ever clicks deploy:infra once, and deploy:observability-stack
 # follows automatically the moment it succeeds, no second click needed.
+# The o11yctl image of the in-cluster CronJobs (budget enforcer,
+# storage usage), tag = hash of go/ (from build:o11yctl). Handed to
+# deploy:observability-stack as TF_VAR_o11yctl_image, pinned by digest.
+# The cluster pulls it anonymously: the project's container registry
+# must be public, or set O11YCTL_IMAGE (name:tag@sha256:...) to an
+# image elsewhere - this job then only passes it on.
+build:o11yctl-image:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.24.0-debug@sha256:2562c4fe551399514277ffff7dcca9a3b1628c4ea38cb017d7286dc6ea52f4cd
+    entrypoint: [""]
+  needs:
+    - job: build:o11yctl
+  script:
+    - |
+      if [ -n "${O11YCTL_IMAGE:-}" ]; then
+        echo "TF_VAR_o11yctl_image=${O11YCTL_IMAGE}" > o11yctl-image.env
+        exit 0
+      fi
+    - mkdir -p /kaniko/.docker
+    - >
+      echo "{\"auths\":{\"${CI_REGISTRY}\":{\"username\":\"${CI_REGISTRY_USER}\",\"password\":\"${CI_REGISTRY_PASSWORD}\"}}}"
+      > /kaniko/.docker/config.json
+    - >
+      /kaniko/executor
+      --context "${CI_PROJECT_DIR}/go"
+      --dockerfile "${CI_PROJECT_DIR}/go/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}/o11yctl:${O11YCTL_TAG}"
+      --digest-file /tmp/digest
+    - echo "TF_VAR_o11yctl_image=${CI_REGISTRY_IMAGE}/o11yctl:${O11YCTL_TAG}@$(cat /tmp/digest)" > o11yctl-image.env
+  artifacts:
+    reports:
+      dotenv: o11yctl-image.env
+  rules:
+    - !reference [.skip_self_service_requests, rules]
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: &stack_paths
+        - terraform/environments/observability-stack/**/*
+        - terraform/environments/observability-stack-crs/**/*
+        - helm/values/mimir-values.yaml
+        - helm/values/loki-values.yaml
+        - helm/values/tempo-values.yaml
+        - helm/values/grafana-values.yaml
+        - helm/values/pyroscope-values.yaml
+        - helm/values/traefik-values.yaml
+        - k8s/ingress/**/*
+        - dashboards/shared/**/*
+        - go/**/*
+
 deploy:observability-stack:
   stage: deploy
   image:
@@ -1497,6 +1626,7 @@ deploy:observability-stack:
   needs:
     - job: deploy:infra
       optional: true
+    - job: build:o11yctl-image
   script:
     - !reference [.install_kubectl, script]
     - !reference [.terraform_init_observability_stack, script]
@@ -1511,19 +1641,7 @@ deploy:observability-stack:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true
-      changes:
-        - terraform/environments/observability-stack/**/*
-        - terraform/environments/observability-stack-crs/**/*
-        - helm/values/mimir-values.yaml
-        - helm/values/loki-values.yaml
-        - helm/values/tempo-values.yaml
-        - helm/values/grafana-values.yaml
-        - helm/values/pyroscope-values.yaml
-        - helm/values/traefik-values.yaml
-        - k8s/ingress/**/*
-        - dashboards/shared/**/*
-        - scripts/storage-usage.py
-        - scripts/ingestion-midnight-snapshot.py
+      changes: *stack_paths
   environment:
     name: demo
 
@@ -1696,19 +1814,19 @@ tenants:rollout:
     - !reference [.terraform_init_tenants, script]
     - terraform -chdir=terraform/environments/tenants apply -auto-approve
     # G03/G04/G08: per-tenant ruler rules (rules/<tenant>/, generated by
-    # scripts/generate-rules.py) into the Mimir ruler. The ruler only
-    # exists after deploy:observability-stack enabled it - until then
-    # this step warns and skips instead of failing the rollout; re-run
-    # tenants:rollout afterwards. PyYAML: older CI images lack it.
+    # o11yctl rules generate) into the Mimir ruler, with the o11yctl
+    # tenants:apply built from the verified main. The ruler only exists
+    # after deploy:observability-stack enabled it - until then this step
+    # warns and skips instead of failing the rollout; re-run
+    # tenants:rollout afterwards.
     - |
-      python3 -c 'import yaml' 2>/dev/null || tdnf install -y -q python3-pyyaml >/dev/null
       if [ -z "$(kubectl -n observability get endpoints mimir-ruler -o jsonpath='{.subsets[*].addresses[*].ip}' 2>/dev/null)" ]; then
         echo "WARNING: Mimir ruler not running (deploy:observability-stack not yet applied?) - rule sync skipped, re-run tenants:rollout afterwards"
       else
         kubectl -n observability port-forward svc/mimir-ruler 18080:8080 >/tmp/pf.log 2>&1 &
         PF=$!
         for i in $(seq 1 30); do curl -sf http://localhost:18080/ready >/dev/null && break; sleep 2; done
-        python3 scripts/sync-mimir-rules.py --url http://localhost:18080
+        "${CI_PROJECT_DIR}/o11yctl-bin/o11yctl" rules sync --url http://localhost:18080
         RC=$?
         kill $PF
         exit $RC
@@ -1779,7 +1897,7 @@ tenants:rollout:
       allow_failure: true
       changes:
         - terraform/environments/tenants/**/*
-        - scripts/sync-mimir-rules.py
+        - go/**/*
         - helm/values/mimir-tenant-overrides.yaml
         - helm/values/loki-tenant-overrides.yaml
         - helm/values/tempo-tenant-overrides.yaml
@@ -2734,8 +2852,7 @@ demo:uc3-fix:
 # own anymore, and its own break/fix jobs were removed with it).
 #
 # Rewritten for the rate-limit/daily-budget decoupling redesign (see
-# scripts/provision.py's compute_overrides() and scripts/ingestion-
-# midnight-snapshot.py) - the original version here hammered
+# go/internal/provision and go/internal/enforcer) - the original version here hammered
 # Spesenabrechnung's (4722) HTTP endpoint for ~90 seconds, back when
 # every tenant's per-second rate limit was tied to its own size tier,
 # making the fastest possible fill time a fixed ~4.8h regardless of
@@ -2743,75 +2860,27 @@ demo:uc3-fix:
 # that the per-second limit is generic and decoupled from a tenant's
 # own (still size-derived) daily budget, a small tenant's small budget
 # fills in well under two minutes at a sustained push - see
-# scripts/demo-uc4-flood.py's own docstring for the full rationale and
+# `o11yctl demo uc4-flood --help` for the full rationale and
 # why Loki specifically. Demo tenant moved from 4722 to 4711
 # (Mitarbeiterverzeichnis, S-tier, 1 GiB/day - see README.md's Demo Use
 # Cases) in an earlier commit; this is the first time its
 # own break/fix jobs actually reflect that.
 demo:uc4-break:
   extends: .demo_uc
+  needs:
+    - job: build:o11yctl
   script:
-    - kubectl -n observability port-forward svc/loki-gateway 3100:80 > /dev/null 2>&1 &
-    - PF_PID=$!
-    - sleep 3
-    - echo "Flooding Mitarbeiterverzeichnis's (4711-prod) Loki ingestion for ~2.5 minutes to push it over its daily budget..."
-    - python3 scripts/demo-uc4-flood.py
-    - kill $PF_PID
-    - echo "Flood complete. The daily-budget enforcer only checks every 2 minutes (not a real-time gate like the per-second rate limit is - found live, some overshoot past 100% before it catches up is expected), so allow up to ~2 more minutes for 'Tenant ingestion budget exhausted (>100% of daily budget)' to fire for 4711-prod and for its rate/burst limit to actually be throttled to near-zero on all four systems - see the Operator dashboard."
+    - export PATH="${CI_PROJECT_DIR}/o11yctl-bin:${PATH}"
+    - ci/scripts/demo.sh uc4-break
 
-# Runs scripts/ingestion-midnight-snapshot.py's --reset-tenant mode as a
-# one-off in-cluster Job (not from this runner directly - that mode
-# needs the ingestion-budget-enforcer ServiceAccount's in-cluster API
-# access, the same way the CronJob itself runs) to un-throttle
-# 4711-prod if throttled and reset its own midnight snapshot to right
-# now, without waiting for a real midnight rollover or touching any
-# other tenant.
+# o11yctl enforcer --reset-tenant as a one-off in-cluster Job, with the
+# enforcer CronJob's image and ServiceAccount (ci/scripts/demo.sh):
+# un-throttles 4711-prod and restarts its daily usage at 0% now, without
+# touching any other tenant.
 demo:uc4-fix:
   extends: .demo_uc
   script:
-    - |
-      cat > /tmp/uc4-fix-job.yaml << 'EOF'
-      apiVersion: batch/v1
-      kind: Job
-      metadata:
-        generateName: demo-uc4-fix-
-        namespace: observability
-      spec:
-        backoffLimit: 0
-        template:
-          metadata:
-            annotations:
-              # Unmeshed, same as the CronJob it shares its script with
-              # (see that CronJob's own comment in
-              # terraform/environments/observability-stack/main.tf) -
-              # otherwise the Linkerd sidecar keeps this Job from ever
-              # completing and the wait below times out.
-              linkerd.io/inject: disabled
-          spec:
-            restartPolicy: Never
-            serviceAccountName: ingestion-budget-enforcer
-            containers:
-              - name: reset
-                image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
-                command: ["python3", "/scripts/snapshot.py", "--reset-tenant", "4711-prod"]
-                volumeMounts:
-                  - name: script
-                    mountPath: /scripts
-                  - name: budgets
-                    mountPath: /budgets
-            volumes:
-              - name: script
-                configMap:
-                  name: ingestion-midnight-snapshot-script
-              - name: budgets
-                configMap:
-                  name: tenant-ingestion-budgets
-      EOF
-      JOB_NAME=$(kubectl create -f /tmp/uc4-fix-job.yaml -o jsonpath='{.metadata.name}')
-      kubectl -n observability wait --for=condition=complete "job/${JOB_NAME}" --timeout=60s
-      kubectl -n observability logs "job/${JOB_NAME}"
-      kubectl -n observability delete job "${JOB_NAME}"
-    - echo "4711-prod un-throttled (if it was) and its daily usage reset to 0% for the rest of today - see the log above. The alert clears on its next evaluation."
+    - ci/scripts/demo.sh uc4-fix
 
 # ---------------------------------------------------------------------------
 # destroy stage - mirrors deploy, in reverse order. The six destroy:*
@@ -3033,6 +3102,9 @@ destroy:observability-stack:
   image:
     name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]
+  variables:
+    # Required input without effect on a destroy (the CronJobs go too).
+    TF_VAR_o11yctl_image: ghcr.io/destroy/o11yctl:destroy@sha256:0000000000000000000000000000000000000000000000000000000000000000
   needs:
     - job: deploy:observability-stack
       optional: true

@@ -2,8 +2,8 @@
 # G04 (FR-06): baseline and anomaly alerting for Kundenverwaltung's
 # throughput, plus the calendar these alerts use. Hand-written (no
 # GENERATED banner) - loaded into tenant 4721-prod's Mimir ruler by
-# scripts/sync-mimir-rules.py together with the generated files.
-# Unit tests: rules/4721-prod/tests/ (scripts/test-rules.py).
+# go/internal/rules together with the generated files.
+# Unit tests: rules/4721-prod/tests/ (go/internal/rules).
 #
 # Baseline = the same hour of the week over the last three weeks
 # (read from the raw span metrics, so it works without waiting three

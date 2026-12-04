@@ -94,11 +94,13 @@ PS
     trap 'kill ${pf} 2>/dev/null || true' EXIT
     sleep 3
     echo "Flooding 4711-prod's Loki ingestion for ~2.5 minutes to push it over its daily budget..."
-    python3 scripts/demo-uc4-flood.py
+    o11yctl demo uc4-flood
     echo "Flood complete. The budget enforcer checks every 2 minutes - allow up to ~2 more minutes for 'Tenant ingestion budget exhausted' to fire for 4711-prod."
     ;;
   uc4-fix)
-    cat > "${tmp}/uc4-fix-job.yaml" <<'YAML'
+    # Same image (and so the same code) as the enforcer CronJob.
+    image="$(kubectl -n observability get cronjob ingestion-midnight-snapshot -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}')"
+    cat > "${tmp}/uc4-fix-job.yaml" <<YAML
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -115,17 +117,18 @@ spec:
       serviceAccountName: ingestion-budget-enforcer
       containers:
         - name: reset
-          image: python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
-          command: ["python3", "/scripts/snapshot.py", "--reset-tenant", "4711-prod"]
+          image: ${image}
+          args: ["enforcer", "--reset-tenant", "4711-prod"]
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
-            - name: script
-              mountPath: /scripts
             - name: budgets
               mountPath: /budgets
       volumes:
-        - name: script
-          configMap:
-            name: ingestion-midnight-snapshot-script
         - name: budgets
           configMap:
             name: tenant-ingestion-budgets

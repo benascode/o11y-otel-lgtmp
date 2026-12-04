@@ -92,7 +92,7 @@ flowchart LR
    (`terraform/environments/demo`), then the LGTM+P stack, the OpenTelemetry
    Operator, Traefik and cert-manager with Let's Encrypt via Azure DNS.
 2. **Tenants** - each manifest in `manifests/` describes a system (owner,
-   cost center, environments, size class). `scripts/provision.py`
+   cost center, environments, size class). `o11yctl provision`
    generates the tenant's limits, gateway receiver, datasources,
    dashboards and rules; the tenants workflow applies them.
 3. **Fleet** - demo systems run as Kubernetes workloads or as Azure VMs
@@ -183,7 +183,7 @@ does not allow secrets where they are used).
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| **CI** | pull request, push to `main` | Lints workflows, YAML, shell, Python, Ansible, Terraform, Dockerfile and Kubernetes manifests; validates manifests and generated files; tests alert/SLO rules; scans for secrets and misconfigurations |
+| **CI** | pull request, push to `main` | Lints workflows, YAML, shell, Go (o11yctl, with unit tests), Python (demo workload), Ansible, Terraform, Dockerfile and Kubernetes manifests; validates manifests and generated files; tests alert/SLO rules and the gateway masking rules; scans for secrets and misconfigurations |
 | **Deploy** | manual | `everything` or one scope: infra, observability-stack, tenants, fleets, instrumentations, aiops; optional system filter and plan-only |
 | **Destroy** | manual, confirm with `destroy` | Reverse order of Deploy |
 | **Tenants** | merge touching tenant config | Verifies the generated files, rolls out tenants |
@@ -294,17 +294,26 @@ the CI tool images.
 
 ## Development
 
+The platform tooling is one Go CLI, `o11yctl` (`go/`): manifest
+validation, provisioning of every generated file, Mimir rules (generate,
+test, sync), the gateway masking test, the self-service pull/merge
+requests, the in-cluster budget enforcer and storage showback, and the
+demo helpers. `o11yctl --help` lists all commands.
+
 ```sh
-python3.15 -m venv .venv && . .venv/bin/activate
-pip install -r ci/requirements/python-lint.txt -r ci/requirements/onboarding.txt
-ruff check .
-python3 scripts/validate-manifests.py
-python3 scripts/provisioning_sync.py --check   # generated files up to date
+go -C go build -o o11yctl ./cmd/o11yctl && export PATH="$PWD/go:$PATH"
+o11yctl manifests validate
+o11yctl provision            # regenerate everything derived from manifests/
+o11yctl provision --check    # CI: generated files up to date
+o11yctl rules generate --check && o11yctl rules test
+o11yctl redaction test       # gateway masking rules (docker)
+go -C go test -race ./...
+(cd go && golangci-lint run ./...)
 terraform fmt -check -recursive terraform
 ```
 
-Rule tests (`scripts/test-rules.py`) need `promtool` and `sloth` from the
-CI image (`ci/images/Dockerfile`).
+Rule generation and tests use `sloth` and `promtool` from the PATH (the
+CI image has both) or run their pinned images via docker.
 
 | Path | Purpose |
 |---|---|
@@ -313,7 +322,7 @@ CI image (`ci/images/Dockerfile`).
 | `helm/values/` | LGTM+P, OpenTelemetry Operator, Traefik values |
 | `collector-gateway/`, `instrumentation/` | Gateway and per-system collector configurations |
 | `manifests/`, `form/` | Tenant manifests (JSON Schema) and the self-service form |
-| `scripts/` | Provisioning, rule generation, self-service, budget tools |
+| `go/` | `o11yctl`: provisioning, rules, self-service, budget enforcer, demo helpers |
 | `alerting/`, `slo/`, `rules/` | Alert rules, OpenSLO definitions, generated ruler rules |
 | `dashboards/`, `datasources/` | Grafana dashboards and per-tenant datasources |
 | `openclaw/`, `sre/runbooks/` | AIOps agent configuration and its runbooks |

@@ -1,0 +1,17 @@
+---
+name: o11yctl
+description: >-
+  Build o11yctl (go/) from the checked-out commit and put it on the PATH.
+  Works on GitHub-hosted runners and inside the CI tool image.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: go/go.mod
+        cache-dependency-path: go/go.sum
+    - shell: bash
+      run: |
+        bin="${RUNNER_TEMP}/o11yctl-bin"
+        CGO_ENABLED=0 go -C go build -trimpath -o "${bin}/o11yctl" ./cmd/o11yctl
+        echo "${bin}" >> "${GITHUB_PATH}"
