@@ -73,7 +73,11 @@
     & 'C:\Program Files\dotnet\dotnet.exe' publish -c Release -o publish-new
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
     Set-Content -Path publish-new\.source-checksum -Value '{{ spesenabrechnung_checksum }}' -NoNewline
+    $ErrorActionPreference = 'Stop'
     if (Get-Service Spesenabrechnung -ErrorAction SilentlyContinue) { Stop-Service Spesenabrechnung }
+    # Stop-Service returns once the service reports Stopped; the process
+    # can still hold its files open for a moment.
+    Get-Process Spesenabrechnung -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
     if (Test-Path publish) { Remove-Item publish -Recurse -Force }
     Rename-Item publish-new publish
 
