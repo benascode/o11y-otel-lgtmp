@@ -55,25 +55,40 @@
   register: tomcat_installed_marker
   failed_when: false
 
+- name: Check that the release files are present
+  ansible.builtin.stat:
+    path: "/opt/tomcat/{{ item }}"
+  loop: [bin/catalina.sh, lib/catalina.jar]
+  register: tomcat_release_files
+
 - name: Decide whether Tomcat needs a (re)install
   ansible.builtin.set_fact:
-    tomcat_upgrade: "{{ (tomcat_installed_marker.content | default('') | b64decode | trim) != tomcat_version }}"
+    tomcat_upgrade: >-
+      {{ (tomcat_installed_marker.content | default('') | b64decode | trim) != tomcat_version
+         or not (tomcat_release_files.results | map(attribute='stat.exists') | min) }}
 
 - name: Read service states before a Tomcat version change
   ansible.builtin.service_facts:
   when: tomcat_upgrade | bool
 
 - name: Stop Tomcat for a version change
-  # Started again by "Enable and start Tomcat" below - with the bare
-  # (uninstrumented) unit this file deploys, so run
-  # deploy-instrumentations:4711 afterwards (it triggers on the same
-  # group_vars change).
+  # Started again by "Enable and start Tomcat" below, with the unit it
+  # had (an instrumented unit is kept, see below); the instrument step
+  # afterwards refreshes the agents.
   ansible.builtin.systemd:
     name: tomcat
     state: stopped
   when:
     - tomcat_upgrade | bool
     - "'tomcat.service' in ansible_facts.services"
+
+- name: Invalidate the installed-version marker before a version change
+  # Written again only after a successful extract: an aborted upgrade
+  # (then a rollback to the old version) must extract again.
+  ansible.builtin.file:
+    path: /opt/tomcat/.installed-version
+    state: absent
+  when: tomcat_upgrade | bool
 
 - name: Remove the previous release's files before extracting a new one
   # Extracting over the old release would leave files the new archive
@@ -96,6 +111,9 @@
       - --strip-components=1
     owner: tomcat
     group: tomcat
+  # Only for a new version: re-extracting the same one would restore the
+  # examples context.xml removed below on every run.
+  when: tomcat_upgrade | bool
 
 - name: Record the installed Tomcat version
   ansible.builtin.copy:
@@ -120,7 +138,26 @@
     path: /opt/tomcat/webapps/examples/META-INF/context.xml
     state: absent
 
+- name: Check for an existing Tomcat unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/tomcat.service
+  register: tomcat_unit
+
+- name: Check whether the Tomcat unit is already instrumented
+  # The active CATALINA_OPTS line with the agent, not a comment. A read
+  # error fails (rc 2) instead of passing as "not instrumented".
+  ansible.builtin.command: grep -q '^Environment="CATALINA_OPTS=-javaagent:' /etc/systemd/system/tomcat.service
+  register: tomcat_unit_instrumented
+  changed_when: false
+  check_mode: false
+  failed_when: tomcat_unit_instrumented.rc > 1
+  when: tomcat_unit.stat.exists
+
+# Re-provisioning keeps an instrumented unit: replacing it with the bare
+# one would cut the telemetry until the instrument step runs again (and
+# restart Tomcat twice). Tomcat's version is not part of the unit.
 - name: Deploy bare Tomcat systemd service (no instrumentation yet)
+  when: not tomcat_unit.stat.exists or tomcat_unit_instrumented.rc != 0
   ansible.builtin.template:
     src: "{{ role_path }}/../../../observability/instrumentation/middleware/tomcat/tomcat.service.j2"
     dest: /etc/systemd/system/tomcat.service

@@ -15,8 +15,17 @@
   # win_shell (not win_package) - the SDK installer doesn't expose a
   # stable product code to match against, same literal-translation
   # approach the original script already used (Start-Process -Wait).
+  # Skipped when an 11.x SDK is already installed (servicing updates
+  # come with a rebuilt VM). Exit codes 0 and 3010 (reboot pending)
+  # are success.
   ansible.windows.win_shell: |
-    Start-Process "C:\Windows\Temp\dotnet-sdk.exe" -ArgumentList "/install /quiet /norestart" -Wait
+    $dotnet = 'C:\Program Files\dotnet\dotnet.exe'
+    if ((Test-Path $dotnet) -and (& $dotnet --list-sdks | Select-String -Pattern '^11\.' -Quiet)) { exit 0 }
+    $p = Start-Process "C:\Windows\Temp\dotnet-sdk.exe" -ArgumentList "/install /quiet /norestart" -Wait -PassThru
+    if ($p.ExitCode -notin 0, 3010) { throw "dotnet-sdk.exe failed with exit code $($p.ExitCode)" }
+    Write-Output "installed"
+  register: dotnet_sdk_install
+  changed_when: "'installed' in dotnet_sdk_install.stdout"
 
 - name: Create C:\spesenabrechnung
   ansible.windows.win_file:
@@ -32,11 +41,41 @@
   loop:
     - "{{ playbook_dir }}/../../apps/4722-spesenabrechnung/Spesenabrechnung.csproj"
     - "{{ playbook_dir }}/../../apps/4722-spesenabrechnung/Program.cs"
+  register: spesenabrechnung_source
+
+# Publish only when the sources or the SDK differ from the last
+# successful publish (marker written with it) - a failed publish is
+# retried on the next run. It builds into publish-new while the current
+# release keeps serving; only a successful build stops the service
+# (it holds the exe open) and replaces publish/. The start task below
+# brings it back.
+- name: Read the installed .NET SDK version
+  ansible.windows.win_command: '"C:\Program Files\dotnet\dotnet.exe" --version'
+  register: dotnet_sdk_version
+  changed_when: false
+  check_mode: false
+
+- name: Read the sources of the last successful publish
+  ansible.builtin.slurp:
+    src: C:\spesenabrechnung\publish\.source-checksum
+  register: spesenabrechnung_published
+  failed_when: false
 
 - name: Publish the Spesenabrechnung app
+  vars:
+    spesenabrechnung_checksum: >-
+      {{ (spesenabrechnung_source.results | map(attribute='checksum') | list
+          + [dotnet_sdk_version.stdout | trim]) | join(',') }}
+  when: (spesenabrechnung_published.content | default('') | b64decode | trim) != spesenabrechnung_checksum
   ansible.windows.win_shell: |
     cd C:\spesenabrechnung
-    & 'C:\Program Files\dotnet\dotnet.exe' publish -c Release -o publish
+    if (Test-Path publish-new) { Remove-Item publish-new -Recurse -Force }
+    & 'C:\Program Files\dotnet\dotnet.exe' publish -c Release -o publish-new
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+    Set-Content -Path publish-new\.source-checksum -Value '{{ spesenabrechnung_checksum }}' -NoNewline
+    if (Get-Service Spesenabrechnung -ErrorAction SilentlyContinue) { Stop-Service Spesenabrechnung }
+    if (Test-Path publish) { Remove-Item publish -Recurse -Force }
+    Rename-Item publish-new publish
 
 - name: Set ASPNETCORE_URLS/ASPNETCORE_ENVIRONMENT machine environment variables
   ansible.windows.win_environment:
@@ -51,21 +90,33 @@
       value: Production
 
 - name: Create the Spesenabrechnung Windows service
-  # win_shell (not a dedicated module) - matches the original script's
-  # own sc.exe calls literally.
-  ansible.windows.win_shell: |
-    sc.exe create Spesenabrechnung binPath= "C:\spesenabrechnung\publish\Spesenabrechnung.exe" start= auto DisplayName= "Spesenabrechnung Demo App"
-    sc.exe failure Spesenabrechnung reset= 60 actions= restart/5000/restart/5000/restart/5000
+  # Restart after 5 s on each of the first three failures, counter reset
+  # after 60 s (was sc.exe create/failure; this module is idempotent).
+  ansible.windows.win_service:
+    name: Spesenabrechnung
+    display_name: Spesenabrechnung Demo App
+    path: C:\spesenabrechnung\publish\Spesenabrechnung.exe
+    start_mode: auto
+    failure_actions:
+      - type: restart
+        delay_ms: 5000
+      - type: restart
+        delay_ms: 5000
+      - type: restart
+        delay_ms: 5000
+    failure_reset_period_sec: 60
 
 - name: Open firewall port 8080
-  # win_shell, not a dedicated module - win_firewall_rule lives in
-  # community.windows, not ansible.windows (the only Windows collection
-  # installed in CI), found live: "couldn't resolve module/action
-  # 'ansible.windows.win_firewall_rule'". Matches the original script's
-  # own New-NetFirewallRule call literally instead of adding a new
-  # collection dependency for one task.
-  ansible.windows.win_shell: |
-    New-NetFirewallRule -DisplayName "Spesenabrechnung8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -ErrorAction SilentlyContinue
+  # ansible.windows ships win_firewall_rule since it took it over from
+  # community.windows; the pinned 3.9.2 has it.
+  ansible.windows.win_firewall_rule:
+    name: Spesenabrechnung8080
+    direction: in
+    action: allow
+    protocol: tcp
+    localport: "8080"
+    enabled: true
+    state: present
 
 - name: Start the Spesenabrechnung service
   ansible.windows.win_service:

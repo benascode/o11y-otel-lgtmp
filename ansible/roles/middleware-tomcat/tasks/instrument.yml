@@ -87,26 +87,79 @@
   ansible.builtin.systemd:
     daemon_reload: true
 
+# Tomcat restarts only when the unit, an agent or the credentials differ
+# from what it was last started with (recorded after a successful
+# start) - a repeated deploy leaves it and its telemetry running, and a
+# run aborted before the restart still restarts on the retry.
+- name: Checksum the files Tomcat is started with
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: true
+    checksum_algorithm: sha256
+  loop:
+    - /etc/systemd/system/tomcat.service
+    - /opt/tomcat/otel-javaagent.jar
+    - /opt/tomcat/pyroscope-javaagent.jar
+    - /etc/tomcat/pyroscope-ingest.env
+  register: tomcat_activation_files
+
+- name: Read what Tomcat was last started with
+  ansible.builtin.slurp:
+    src: /etc/tomcat/.activated
+  register: tomcat_activated
+  failed_when: false
+
+- name: Compare with the current files
+  ansible.builtin.set_fact:
+    tomcat_activation: "{{ tomcat_activation_files.results | map(attribute='stat.checksum') | join(',') }}"
+    tomcat_needs_restart: >-
+      {{ (tomcat_activated.content | default('') | b64decode | trim)
+         != (tomcat_activation_files.results | map(attribute='stat.checksum') | join(',')) }}
+
+- name: Forget the previous start record before a restart
+  # A run aborted after the restart must not leave the old record behind.
+  ansible.builtin.file:
+    path: /etc/tomcat/.activated
+    state: absent
+  when: tomcat_needs_restart | bool
+
 - name: Restart Tomcat with instrumentation
   # Explicit, not handler-deferred - the traffic generator below assumes
   # the instrumented Tomcat is already up, matching the original
   # script's own restart-then-sleep-then-status-check order.
   ansible.builtin.systemd:
     name: tomcat
-    state: restarted
+    state: "{{ 'restarted' if tomcat_needs_restart | bool else 'started' }}"
 
 - name: Wait for Tomcat to come back up
   ansible.builtin.wait_for:
     port: 8080
     timeout: 30
 
-# Earlier versions ran a looping shell script as a service: stop it
-# before its unit is replaced, and remove the script.
-- name: Stop the traffic generator before its unit changes
+- name: Record what Tomcat was started with
+  ansible.builtin.copy:
+    content: "{{ tomcat_activation }}\n"
+    dest: /etc/tomcat/.activated
+    owner: root
+    group: root
+    mode: "0600"
+
+# Earlier versions ran a looping shell script as an enabled service:
+# on that migration only, stop and disable it before its unit is
+# replaced (the new oneshot runs every 3 s from the timer - stopping it
+# on every run would race the timer), and remove the script.
+- name: Check for the old traffic generator script
+  ansible.builtin.stat:
+    path: /usr/local/bin/tomcat-traffic-generator.sh
+  register: tomcat_old_traffic_script
+
+- name: Stop and disable the old looping traffic generator service
   ansible.builtin.systemd:
     name: tomcat-traffic-generator.service
     state: stopped
+    enabled: false
   failed_when: false
+  when: tomcat_old_traffic_script.stat.exists
 
 - name: Remove the old traffic generator script
   ansible.builtin.file:
@@ -127,12 +180,6 @@
 - name: Reload systemd
   ansible.builtin.systemd:
     daemon_reload: true
-
-- name: Disable the old looping service (now started by the timer)
-  ansible.builtin.systemd:
-    name: tomcat-traffic-generator.service
-    enabled: false
-  failed_when: false
 
 - name: Enable and start the traffic generator timer
   ansible.builtin.systemd:
