@@ -86,7 +86,7 @@ ssh -i /home/node/.ssh/id_rsa -o StrictHostKeyChecking=yes -o UserKnownHostsFile
 
 #### Remediation Runbooks & Fallback Rules
 
-Before you independently invent troubleshooting (remediation) commands, you are strictly required to check if a predefined runbook exists in the `./runbooks/` directory. New runbooks can be added to this directory at any time (see `/sre/runbooks/` in the repository) - always check for the current file, don't assume the set you last saw is complete.
+Before you independently invent troubleshooting (remediation) commands, you are strictly required to check if a predefined runbook exists in the `./runbooks/` directory. New runbooks can be added to this directory at any time (see `platform/openclaw/runbooks/` in the repository) - always check for the current file, don't assume the set you last saw is complete.
 
 ##### Runbook Command Translation Rule (MUST FOLLOW):
 Runbooks inside the `./runbooks/` directory contain generic commands (e.g., `df -h /` or `rm /var/tmp/file`). Because you are operating from inside a Pod, you **MUST translate every generic command from the runbook into a remote SSH command** using the exact structure shown in the `Application Example for Terminal Tools` above whenever a remote target host is affected.

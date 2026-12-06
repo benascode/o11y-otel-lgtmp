@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -497,5 +498,72 @@ func TestAzLoginSecretOnStdin(t *testing.T) {
 	in, _ := io.ReadAll(f.calls[0].Stdin)
 	if string(in) != "s3cret" || !strings.Contains(f.lines()[0], "--password=@-") {
 		t.Fatalf("login: %v, stdin %q", f.lines()[0], in)
+	}
+}
+
+// The image manifest of the platform is pinned, not the index (whose
+// attestation manifests change on every build).
+func TestPlatformImagePicksTheImageManifest(t *testing.T) {
+	r, f, out := testRunner(t, nil)
+	f.outputs["docker buildx imagetools inspect --raw"] = `{"manifests":[
+		{"digest":"sha256:img","platform":{"os":"linux","architecture":"amd64"}},
+		{"digest":"sha256:att","platform":{"os":"unknown","architecture":"unknown"},
+		 "annotations":{"vnd.docker.reference.type":"attestation-manifest"}}]}`
+	if err := r.PlatformImage(context.Background(), "ghcr.io/o/r/o11yctl:src-1@sha256:index", "linux/amd64"); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "image=ghcr.io/o/r/o11yctl:src-1@sha256:img\ndigest=sha256:img\n" {
+		t.Fatalf("output %q", got)
+	}
+	if err := r.PlatformImage(context.Background(), "ghcr.io/o/r/o11yctl:src-1@sha256:index", "linux/arm64"); err == nil {
+		t.Fatal("missing platform accepted")
+	}
+	if err := r.PlatformImage(context.Background(), "ghcr.io/o/r/o11yctl:src-1", "linux/amd64"); err == nil {
+		t.Fatal("unpinned image accepted")
+	}
+}
+
+// Re-provisioning a Terraform fleet keeps its current instrumentation;
+// only an empty state starts without telemetry, an unreadable one stops.
+func TestFleetProvisionKeepsInstrumentation(t *testing.T) {
+	env := map[string]string{"TF_BACKEND": "azurerm", "TFSTATE_RESOURCE_GROUP": "g", "TFSTATE_STORAGE_ACCOUNT": "s",
+		"TFSTATE_CONTAINER": "c", "TF_VAR_resource_group_name": "rg", "TF_VAR_dns_zone_name": "z"}
+	for _, tc := range []struct {
+		name, list, outputs string
+		listErr             bool
+		want                string // "" = must fail
+	}{
+		{"output true", "kubernetes_config_map_v1.x", `{"instrument":{"value":true}}`, false, "instrument=true"},
+		{"output false", "kubernetes_config_map_v1.x", `{"instrument":{"value":false}}`, false, "instrument=false"},
+		{"first provision", "", "", false, "instrument=false"},
+		{"state before the output", "kubernetes_config_map_v1.x", `{}`, false, "instrument=true"},
+		{"unreadable state", "", "", true, ""},
+	} {
+		r, f, _ := testRunner(t, env)
+		tf := "terraform -chdir=" + r.Root + "/terraform/environments/fleet-1294-netzwerk-basis "
+		f.outputs[tf+"state list"] = tc.list
+		f.outputs[tf+"output -json"] = tc.outputs
+		if tc.listErr {
+			f.fail[tf+"state list"] = errors.New("backend unreachable")
+		}
+		err := r.Fleet(context.Background(), "1294-netzwerk-basis", Provision)
+		if tc.want == "" {
+			if err == nil {
+				t.Fatalf("%s: no error", tc.name)
+			}
+			for _, l := range f.lines() {
+				if strings.Contains(l, " apply") {
+					t.Fatalf("%s: applied anyway: %s", tc.name, l)
+				}
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		last := f.lines()[len(f.lines())-1]
+		if !strings.Contains(last, " apply") || !strings.HasSuffix(last, "-var "+tc.want) {
+			t.Fatalf("%s: %s", tc.name, last)
+		}
 	}
 }

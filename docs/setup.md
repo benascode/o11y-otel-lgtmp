@@ -1047,10 +1047,8 @@ replaced by this platform's own Mimir/Grafana and the existing
   runtime state (session history) across pod restarts - `strategy:
   Recreate` on the Deployment - an RWO PVC can't be mounted by the old
   and the new pod at the same time, so a rolling update deadlocks.
-- **Runbooks** (`/sre/runbooks/*.md`, repo-level, not nested under
-  `platform/openclaw/` - the same top-level convention `ai-ops-azure` already
-  used): deliberately extensible - `kubernetes_config_map.
-  openclaw_runbooks` discovers every `*.md` file here via `fileset()`,
+- **Runbooks** (`platform/openclaw/runbooks/*.md`): deliberately
+  extensible - `kubernetes_config_map_v1.openclaw_runbooks` discovers every `*.md` file here via `fileset()`,
   so adding a new runbook is just adding one file and committing it,
   picked up automatically the next time this Terraform state is
   applied, no code change needed.
@@ -1184,7 +1182,7 @@ replaced by this platform's own Mimir/Grafana and the existing
   <Runbook-Key>.md` and either follows it automatically or falls back
   to proposing options and waiting for a human. UC1's `runbook_key`
   (`1286-linux-basis-hostcpuhigh`, naming convention:
-  `<system_id>-<system-slug>-<condition>`) matches `/sre/runbooks/
+  `<system_id>-<system-slug>-<condition>`) matches `platform/openclaw/runbooks/
   1286-linux-basis-hostcpuhigh.md` (mirrors `demo:uc1-fix`'s own
   remediation commands exactly) - this alert demonstrates the
   autoremediation path; a `runbook_key` with no
@@ -1193,7 +1191,7 @@ replaced by this platform's own Mimir/Grafana and the existing
   UC2's own alert (`1229 Windows Server Basis - Print Spooler service
   crashed`), routed to the same `openclaw` contact point with its own
   `runbook_key` (`1229-windows-server-basis-spoolercrash`) that has
-  **no** matching file under `/sre/runbooks/` on purpose: OpenClaw
+  **no** matching file under `platform/openclaw/runbooks/` on purpose: OpenClaw
   analyzes the alert independently and proposes remediation options in
   chat instead of executing anything, since there's nothing here it's
   pre-authorized to run.

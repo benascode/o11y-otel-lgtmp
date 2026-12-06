@@ -153,9 +153,14 @@ func (r *Runner) Fleet(ctx context.Context, name, action string) error {
 			switch action {
 			case Destroy:
 				return r.TF(ctx, s.tfEnv, Destroy)
-			default:
-				return r.TF(ctx, s.tfEnv, "apply", "-var", fmt.Sprintf("instrument=%t", action == Instrument))
+			case Instrument:
+				return r.TF(ctx, s.tfEnv, "apply", "-var", "instrument=true")
 			}
+			instrument, err := r.currentInstrument(ctx, s.tfEnv)
+			if err != nil {
+				return err
+			}
+			return r.TF(ctx, s.tfEnv, "apply", "-var", fmt.Sprintf("instrument=%t", instrument))
 		}
 	}
 	switch name {
@@ -186,6 +191,51 @@ func (r *Runner) Fleet(ctx context.Context, name, action string) error {
 		return r.dotnet(ctx, action)
 	}
 	return fmt.Errorf("unknown system %q", name)
+}
+
+// currentInstrument is the instrumentation a re-provision keeps: the
+// state's output instrument; false for an empty state (first
+// provision); true for a state from before that output existed (every
+// deploy instruments after provisioning). A state that cannot be read
+// stops the run - guessing could switch telemetry off.
+func (r *Runner) currentInstrument(ctx context.Context, env string) (bool, error) {
+	if err := r.initQuiet(ctx, env); err != nil {
+		return false, err
+	}
+	dir, err := r.envDir(env)
+	if err != nil {
+		return false, err
+	}
+	list, stderr, err := r.outputErr(ctx, Cmd{Name: "terraform", Args: []string{"-chdir=" + dir, "state", "list"}, Env: r.httpEnv(env)})
+	if err != nil && !strings.Contains(stderr, "No state file was found") {
+		fmt.Fprint(r.ErrOut, stderr)
+		return false, fmt.Errorf("%s: reading the state: %w", env, err)
+	}
+	if strings.TrimSpace(list) == "" {
+		r.logf("instrument=false (no state yet)")
+		return false, nil
+	}
+	raw, err := r.output(ctx, Cmd{Name: "terraform", Args: []string{"-chdir=" + dir, "output", "-json"}, Env: r.httpEnv(env)})
+	if err != nil {
+		return false, fmt.Errorf("%s: reading the outputs: %w", env, err)
+	}
+	var outputs map[string]struct {
+		Value any `json:"value"`
+	}
+	if err := json.Unmarshal([]byte(raw), &outputs); err != nil {
+		return false, fmt.Errorf("%s: outputs: %w", env, err)
+	}
+	o, ok := outputs["instrument"]
+	if !ok {
+		r.warn(fmt.Sprintf("%s: state has no output instrument yet - assuming instrumented", env))
+		return true, nil
+	}
+	v, ok := o.Value.(bool)
+	if !ok {
+		return false, fmt.Errorf("%s: output instrument is %v, want a bool", env, o.Value)
+	}
+	r.logf("instrument=%t (kept from current state)", v)
+	return v, nil
 }
 
 // kundenverwaltung (4721) lives in the fleet-4139-postgresql state.

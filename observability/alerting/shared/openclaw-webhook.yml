@@ -185,7 +185,7 @@ policies:
       # (identical labels on every firing, no varying dimension), the
       # only difference is this alertname's runbook_key
       # (1229-windows-server-basis-spoolercrash) has no matching file
-      # under /sre/runbooks/ on purpose, so AGENTS.md's own documented
+      # under platform/openclaw/runbooks/ on purpose, so AGENTS.md's own documented
       # fallback engages: OpenClaw analyzes the alert independently and
       # proposes remediation options in chat instead of executing
       # anything, since there is nothing here for it to be pre-
