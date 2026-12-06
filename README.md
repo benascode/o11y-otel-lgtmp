@@ -119,29 +119,32 @@ flowchart LR
 
 ## Quick start
 
-1. **Azure** - create the DNS zone, `aks-vnet` and the cert-manager service
-   principal ([setup, section A](docs/setup.md#a-one-time-bootstrapping-manual)),
-   then run the bootstrap as **Owner** of the resource group - in Azure
-   Cloud Shell (Bash) or anywhere with the Azure CLI and your own login,
-   with the `o11yctl` binary of the latest
-   [release](https://github.com/<owner>/<repo>/releases) (checksums in `SHA256SUMS`):
+1. **Azure prerequisites** - DNS zone (delegated from the parent zone),
+   `aks-vnet`, the management VM (`mgmt-gitlab-runner-pip`, Docker,
+   `o11yctl` of the latest
+   [release](https://github.com/<owner>/<repo>/releases), checked against
+   `SHA256SUMS`) and the cert-manager service principal
+   ([steps 2-4](docs/github-actions.md#setup)).
+2. **Bootstrap** - as **Owner** of the resource group, e.g. in Azure
+   Cloud Shell:
    ```sh
    ./o11yctl bootstrap azure --resource-group <resource-group> --github-repo <owner>/<repo>
    ```
    It creates the Terraform state storage and an OIDC-federated managed
-   identity and prints the settings for the next step
-   ([details](docs/github-actions.md#setup)).
-2. **GitHub** - create the environment `demo` (deployment branches:
+   identity and prints the settings for the next step.
+3. **GitHub** - create the environment `demo` (deployment branches:
    `main` only) and add the [settings and secrets](#configuration).
-3. **Runner** - register the self-hosted runner on the management VM:
+4. **Runners** - on the management VM:
    ```sh
    read -rs RUNNER_TOKEN && export RUNNER_TOKEN   # paste the token, Enter
    sudo --preserve-env=RUNNER_TOKEN ./o11yctl bootstrap runner --github-repo <owner>/<repo> --count 2
    ```
-4. **CI images** - run the *CI images* workflow once and make the
+5. **CI images** - run the *CI images* workflow once and make the
    `ci-tools/*` packages public.
-5. **Deploy** - **Actions → Deploy → Run workflow**, scope `everything`.
-   Grafana is then at `https://grafana.<dns-zone>`.
+6. **Deploy** - re-run the last *Infra plan* as a check, then **Actions →
+   Deploy → Run workflow**, scope `everything`; make the `o11yctl`
+   package public after the first run. Grafana is then at
+   `https://grafana.<dns-zone>`.
 
 Step-by-step details: [docs/github-actions.md](docs/github-actions.md#setup).
 
