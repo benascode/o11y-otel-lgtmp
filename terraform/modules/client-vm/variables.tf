@@ -51,9 +51,11 @@ variable "windows_image_publisher" {
   default = "MicrosoftWindowsServer"
 }
 
+# Per-release offer: new Windows Server 2022 images are published only
+# here, the shared "WindowsServer" offer no longer gets them.
 variable "windows_image_offer" {
   type    = string
-  default = "WindowsServer"
+  default = "windowsserver2022"
 }
 
 variable "windows_image_sku" {
