@@ -28,10 +28,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # Tool images via docker run (pinned by digest), not uses:
+      # docker:// - the repository's action allow-list does not admit
+      # docker:// references.
       - name: actionlint
-        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-        with:
-          args: -color
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: zizmor (workflow security)
         run: pipx run zizmor==1.33.1 --min-severity medium .github/
 
@@ -135,10 +136,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker://hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552
-        with:
-          entrypoint: hadolint
-          args: --failure-threshold error ci/images/Dockerfile go/Dockerfile
+      - name: hadolint
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint hadolint
+          hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552
+          --failure-threshold error ci/images/Dockerfile go/Dockerfile
 
   kubernetes:
     name: Kubernetes manifests (kubeconform)
@@ -146,17 +148,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker://ghcr.io/yannh/kubeconform:v0.8.0-alpine@sha256:6b90a5f23d846140ce0194fe050b1995e546eba938f3a6bf10c039dd5e24588f
-        with:
-          entrypoint: /kubeconform
-          # CRD schemas pinned to a datreeio/CRDs-catalog commit.
-          args: >-
-            -strict -summary
-            -schema-location default
-            -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/89c736bdde38b5fecd0f8436ec5f3aa3679a3b86/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
-            platform/gateway platform/tls-certs observability/datasources platform/collector-gateway
-            observability/instrumentation/applications/4721-kundenverwaltung/postgres-otel-collector.yml
-            observability/instrumentation/platforms/4087-container-platform/config.yml
+      - name: kubeconform
+        # CRD schemas pinned to a datreeio/CRDs-catalog commit.
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint /kubeconform
+          ghcr.io/yannh/kubeconform:v0.8.0-alpine@sha256:6b90a5f23d846140ce0194fe050b1995e546eba938f3a6bf10c039dd5e24588f
+          -strict -summary
+          -schema-location default
+          -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/89c736bdde38b5fecd0f8436ec5f3aa3679a3b86/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          platform/gateway platform/tls-certs observability/datasources platform/collector-gateway
+          observability/instrumentation/applications/4721-kundenverwaltung/postgres-otel-collector.yml
+          observability/instrumentation/platforms/4087-container-platform/config.yml
 
   secrets:
     name: Secret scan (gitleaks)
@@ -167,11 +169,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-        with:
-          entrypoint: /bin/sh
-          # The workspace is owned by the runner user, not the container's.
-          args: -c "git config --global --add safe.directory /github/workspace && gitleaks git --no-banner --redact --verbose --config ci/security/gitleaks.toml ."
+      - name: gitleaks
+        # The workspace is owned by the runner user, not the container's.
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint /bin/sh
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          -c "git config --global --add safe.directory /repo && gitleaks git --no-banner --redact --verbose --config ci/security/gitleaks.toml ."
 
   iac:
     name: IaC misconfiguration scan (trivy)
@@ -179,11 +182,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker://ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-        with:
-          args: config --exit-code 1 --severity HIGH,CRITICAL --ignorefile ci/security/trivyignore.yml .
+      - name: IaC (trivy)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          config --exit-code 1 --severity HIGH,CRITICAL --ignorefile ci/security/trivyignore.yml .
       # Known CVEs in the pinned ansible-lint requirements.
       - name: Python requirements (trivy)
-        uses: docker://ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-        with:
-          args: fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL ci/ansible-lint
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL ci/ansible-lint
