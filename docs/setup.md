@@ -23,6 +23,11 @@ The complete path from an empty Resource Group to a running demo, with **who/wha
 
 ### A. One-Time Bootstrapping (Manual)
 
+> **GitHub Actions:** follow [github-actions.md → Setup](github-actions.md#setup)
+> instead - it covers the same prerequisites (DNS zone, `aks-vnet`,
+> management VM, cert-manager service principal) in order and replaces
+> A3-A5 with `o11yctl bootstrap azure`. This section is the GitLab path.
+
 #### A1. Resource Group
 
 Usually already pre-provisioned in sandbox/playground subscriptions -
