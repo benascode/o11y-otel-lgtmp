@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -155,4 +157,43 @@ func (r *Runner) ImageOutputs(name, tag string) error {
 		kv = append(kv, [2]string{"tag", tag}, [2]string{"ref", name + ":" + tag})
 	}
 	return r.setOutputs(kv)
+}
+
+// PlatformImage resolves an image index (name@sha256:...) to the image
+// manifest of one platform and sets the outputs image=name@<its digest>
+// and digest.
+// Pinning that digest instead of the index keeps a redeploy of the same
+// source a no-op: the image manifest is reproducible, the attestation
+// manifests in the index (build times, SBOM IDs) are not.
+func (r *Runner) PlatformImage(ctx context.Context, index, platform string) error {
+	name, _, ok := strings.Cut(index, "@sha256:")
+	if !ok {
+		return fmt.Errorf("%s: not pinned by digest", index)
+	}
+	goos, goarch, ok := strings.Cut(platform, "/")
+	if !ok {
+		return fmt.Errorf("platform %q: want os/arch", platform)
+	}
+	raw, err := r.output(ctx, Cmd{Name: "docker", Args: []string{"buildx", "imagetools", "inspect", "--raw", index}})
+	if err != nil {
+		return err
+	}
+	var idx struct {
+		Manifests []struct {
+			Digest   string `json:"digest"`
+			Platform struct {
+				OS           string `json:"os"`
+				Architecture string `json:"architecture"`
+			} `json:"platform"`
+		} `json:"manifests"`
+	}
+	if err := json.Unmarshal([]byte(raw), &idx); err != nil {
+		return fmt.Errorf("%s: %w", index, err)
+	}
+	for _, m := range idx.Manifests {
+		if m.Platform.OS == goos && m.Platform.Architecture == goarch {
+			return r.setOutputs([][2]string{{"image", name + "@" + m.Digest}, {"digest", m.Digest}})
+		}
+	}
+	return fmt.Errorf("%s: no %s manifest", index, platform)
 }

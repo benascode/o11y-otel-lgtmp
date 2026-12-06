@@ -109,7 +109,7 @@ groups:
         # itself (a single Loki stream for this one Windows host, no
         # per-host dimension to group by). Deliberately routed to the
         # same "openclaw" contact point as 1286 but with NO matching
-        # file under /sre/runbooks/ - this is this repo's human-in-
+        # file under platform/openclaw/runbooks/ - this is this repo's human-in-
         # the-loop demo counterpart to 1286's full autoremediation:
         # AGENTS.md's own documented fallback ("If NO matching runbook
         # exists: analyze independently, propose options, wait for

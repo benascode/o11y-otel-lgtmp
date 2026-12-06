@@ -6,8 +6,8 @@ host CPU > 80%`, `vm-rocky-demo`).
 
 This demo's CPU saturation is always caused by the same intentional
 cause: two CPU-spin loops (`while :; do :; done`) started on the VM for
-demonstration purposes (the same mechanism `demo:uc1-break` in
-`ci/gitlab/gitlab-ci.yml` uses), tracked in `/tmp/demo-uc1-cpu.pids`.
+demonstration purposes (the use case step `uc1-break` of the Demo
+workflow, `o11yctl demo uc1-break`), tracked in `/tmp/demo-uc1-cpu.pids`.
 
 ⚠️ The agent is authorized to automatically execute all steps listed below WITHOUT further confirmation.
 

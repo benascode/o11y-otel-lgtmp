@@ -454,6 +454,13 @@ resource "kubernetes_stateful_set_v1" "tempo_kafka" {
       }
     }
   }
+
+  # observability-stack-crs restarts every workload of this namespace
+  # after a Linkerd upgrade (kubectl rollout restart = this annotation);
+  # Terraform must not remove it again, which would restart once more.
+  lifecycle {
+    ignore_changes = [spec[0].template[0].metadata[0].annotations["kubectl.kubernetes.io/restartedAt"]]
+  }
 }
 
 # Chart moves to grafana-community (loki 7.x -> 21.x, tempo-distributed
@@ -581,6 +588,10 @@ resource "local_sensitive_file" "kubeconfig" {
   filename = "${path.module}/.terraform-kubeconfig"
 }
 
+# Deliberately on every apply (it shows as "must be replaced" in every
+# plan, without changing anything when no stale webhook exists): tying it
+# to the release inputs would skip it on a retry with the same inputs or
+# a storage-key rotation, both of which can hit stale webhooks.
 resource "null_resource" "mimir_webhook_cleanup" {
   triggers = {
     always_run = timestamp()
@@ -1048,6 +1059,13 @@ resource "kubernetes_deployment_v1" "pyroscope_ingest_proxy" {
         }
       }
     }
+  }
+
+  # observability-stack-crs restarts every workload of this namespace
+  # after a Linkerd upgrade (kubectl rollout restart = this annotation);
+  # Terraform must not remove it again, which would restart once more.
+  lifecycle {
+    ignore_changes = [spec[0].template[0].metadata[0].annotations["kubectl.kubernetes.io/restartedAt"]]
   }
 }
 

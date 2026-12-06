@@ -55,7 +55,7 @@ locals {
 # existing "1286 Linux Basis - host CPU > 80%" alert (Grafana webhook
 # contact point, observability/alerting/shared/openclaw-webhook.yml) and remediates
 # vm-rocky-demo over SSH, following a runbook automatically when one
-# matches (repo-level /sre/runbooks/, extensible - see
+# matches (repo-level platform/openclaw/runbooks/, extensible - see
 # kubernetes_config_map_v1.openclaw_runbooks below) or falling back to
 # human-in-the-loop otherwise - see platform/openclaw/workspace-templates/
 # AGENTS.md's own "## Tools" section's search-order rules (consolidated
@@ -289,9 +289,7 @@ resource "kubernetes_config_map_v1" "openclaw_config" {
 
 # Separate ConfigMap from openclaw_config above, mounted as a whole
 # directory (not per-file subPath mounts) - deliberately extensible:
-# every *.md file under /sre/runbooks (repo-level, not nested under
-# platform/openclaw/ - shared convention with the original ai-ops-azure repo)
-# becomes one key here automatically via fileset(), so adding a new
+# every *.md file under platform/openclaw/runbooks becomes one key here automatically via fileset(), so adding a new
 # runbook is just adding one file and committing it - no Terraform
 # change needed, it's picked up the next time this state is applied.
 resource "kubernetes_config_map_v1" "openclaw_runbooks" {

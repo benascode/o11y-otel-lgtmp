@@ -113,7 +113,7 @@ jobs:
       id-token: write
       attestations: write
     outputs:
-      image: ${{ steps.name.outputs.ref }}@${{ steps.build.outputs.digest }}
+      image: ${{ steps.platform.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -123,21 +123,38 @@ jobs:
         env:
           OVERRIDE: ${{ vars.O11YCTL_IMAGE }}
         run: o11yctl ci image-ref --image o11yctl --override "${OVERRIDE}" --source-tag
+      # Builder pinned too: another Buildx/BuildKit could export a
+      # different manifest for the same source.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          version: v0.39.1
+          # No GitHub Actions cache for the downloaded Buildx binary
+          # (a poisoned cache entry would build the deployed image).
+          cache-binary: false
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Reproducible: fixed timestamps (epoch 0, rewritten in every layer)
+      # and no commit in the image config give the same image manifest
+      # for the same go/ - a redeploy without changes there is a no-op
+      # for Terraform. The commit goes onto the index (and into the
+      # provenance) instead.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        env:
+          SOURCE_DATE_EPOCH: 0
         with:
           context: go
-          push: true
+          platforms: linux/amd64
+          outputs: type=image,push=true,rewrite-timestamp=true
           tags: ${{ steps.name.outputs.ref }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          annotations: |
+            index:org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=o11yctl
           cache-to: type=gha,scope=o11yctl,mode=max
           provenance: mode=max
@@ -146,6 +163,19 @@ jobs:
         with:
           subject-name: ${{ steps.name.outputs.name }}
           subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      # Pin the image manifest, not the index: its provenance/SBOM
+      # manifests carry build times and change on every build.
+      - id: platform
+        env:
+          INDEX: ${{ steps.name.outputs.ref }}@${{ steps.build.outputs.digest }}
+        run: o11yctl ci platform-image "${INDEX}"
+      # The deployed reference is the image manifest: attest it as well,
+      # so it verifies on its own (the index attestation stays for the tag).
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ steps.name.outputs.name }}
+          subject-digest: ${{ steps.platform.outputs.digest }}
           push-to-registry: true
 
   infra:

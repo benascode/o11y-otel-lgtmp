@@ -60,7 +60,7 @@ groups:
         # convention: "<system_id>-<system-slug>-<condition>", matching
         # this repo's own "<system_id>-<system-slug>" convention used
         # elsewhere (datasources, dashboards). Matches
-        # /sre/runbooks/1286-linux-basis-hostcpuhigh.md, which mirrors
+        # platform/openclaw/runbooks/1286-linux-basis-hostcpuhigh.md, which mirrors
         # demo:uc1-fix's own remediation commands - this alert
         # demonstrates OpenClaw's autoremediation path.
         labels:

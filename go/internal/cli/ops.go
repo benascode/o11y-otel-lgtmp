@@ -205,6 +205,21 @@ func (a *app) ciCommand() *cobra.Command {
 	ref.Flags().BoolVar(&sourceTag, "source-tag", false, "tag = hash of the o11yctl source (go/)")
 	_ = ref.MarkFlagRequired("image")
 
+	var platform string
+	platformImage := &cobra.Command{
+		Use:   "platform-image <name@sha256:index>",
+		Short: "Image manifest of one platform of an image index (GitHub outputs image, digest)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			r, err := a.runner()
+			if err != nil {
+				return err
+			}
+			return r.PlatformImage(c.Context(), args[0], platform)
+		},
+	}
+	platformImage.Flags().StringVar(&platform, "platform", "linux/amd64", "os/arch")
+
 	imageTag := &cobra.Command{
 		Use:   "image-tag",
 		Short: "Print the o11yctl image tag (hash of the go/ source)",
@@ -350,7 +365,7 @@ func (a *app) ciCommand() *cobra.Command {
 	release.Flags().StringVar(&rel.out, "out", "dist", "output directory")
 	release.Flags().BoolVar(&rel.publish, "publish", false, "create the GitHub release with gh (needs GH_TOKEN)")
 
-	cmd.AddCommand(ref, imageTag, build, scan, pages, plan, order, release)
+	cmd.AddCommand(ref, platformImage, imageTag, build, scan, pages, plan, order, release)
 	return cmd
 }
 
