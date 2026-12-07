@@ -82,6 +82,13 @@ resource "kubernetes_namespace_v1" "openclaw" {
   metadata {
     name = "openclaw"
   }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
+  }
 }
 
 # Dedicated SSH key for OpenClaw's remediation access to vm-rocky-demo -

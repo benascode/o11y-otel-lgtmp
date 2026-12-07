@@ -16,6 +16,13 @@ resource "kubernetes_namespace_v1" "astronomy_shop" {
   metadata {
     name = "astronomy-shop"
   }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
+  }
 }
 
 # platform/helm/otel-demo-values.yml / observability/instrumentation/applications/

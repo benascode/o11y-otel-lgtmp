@@ -20,6 +20,13 @@ resource "kubernetes_namespace_v1" "netzwerk_demo" {
   metadata {
     name = "netzwerk-demo"
   }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
+  }
 }
 
 resource "kubernetes_config_map_v1" "snmp_collector_config" {
