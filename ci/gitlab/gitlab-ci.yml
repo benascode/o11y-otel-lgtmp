@@ -2165,6 +2165,9 @@ destroy:observability-stack:
 
 destroy:infra:
   stage: destroy
+  # Up to 3 retries 10 minutes apart while Azure maintains the node pool
+  # (o11yctl platform infra destroy).
+  timeout: 2h
   image:
     name: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
     entrypoint: [""]

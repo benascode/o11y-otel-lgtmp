@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,6 +117,11 @@ func (r *Runner) gitlabBackend(env string) ([]string, error) {
 
 // TF runs plan, apply or destroy (after init) with extra arguments.
 func (r *Runner) TF(ctx context.Context, env, action string, extra ...string) error {
+	return r.tf(ctx, env, action, r.ErrOut, extra...)
+}
+
+// tf is TF with the command's stderr going to stderr (to inspect it).
+func (r *Runner) tf(ctx context.Context, env, action string, stderr io.Writer, extra ...string) error {
 	var args []string
 	switch action {
 	case "plan":
@@ -133,7 +139,7 @@ func (r *Runner) TF(ctx context.Context, env, action string, extra ...string) er
 	if action == "destroy" && r.Getenv("TF_VAR_o11yctl_image") == "" {
 		cmdEnv = append(cmdEnv, "TF_VAR_o11yctl_image="+destroyImage)
 	}
-	return r.run(ctx, Cmd{Name: "terraform", Args: append(append([]string{"-chdir=" + dir}, args...), extra...), Env: cmdEnv})
+	return r.runTo(ctx, Cmd{Name: "terraform", Args: append(append([]string{"-chdir=" + dir}, args...), extra...), Env: cmdEnv}, stderr)
 }
 
 // httpEnv repeats the GitLab backend settings for commands after init

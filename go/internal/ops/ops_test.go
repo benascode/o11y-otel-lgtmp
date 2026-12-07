@@ -10,8 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeExec records commands and answers from a table keyed by the
@@ -564,6 +566,56 @@ func TestFleetProvisionKeepsInstrumentation(t *testing.T) {
 		last := f.lines()[len(f.lines())-1]
 		if !strings.Contains(last, " apply") || !strings.HasSuffix(last, "-var "+tc.want) {
 			t.Fatalf("%s: %s", tc.name, last)
+		}
+	}
+}
+
+// busyExec fails the first `busy` terraform destroys with the given
+// stderr, then succeeds; every other command succeeds.
+type busyExec struct {
+	busy     int
+	stderr   string
+	destroys int
+}
+
+func (b *busyExec) Run(_ context.Context, c Cmd, _, stderr io.Writer) error {
+	if c.Name != "terraform" || !slices.Contains(c.Args, "destroy") {
+		return nil
+	}
+	b.destroys++
+	if b.destroys <= b.busy {
+		_, _ = io.WriteString(stderr, b.stderr)
+		return errors.New("exit status 1")
+	}
+	return nil
+}
+
+// The infra destroy retries while Azure maintains the node pool, gives up
+// after infraDestroyRetries, and stops at once on any other error.
+func TestDestroyInfraRetriesOnlyAzureMaintenance(t *testing.T) {
+	defer func(w time.Duration) { infraDestroyWait = w }(infraDestroyWait)
+	infraDestroyWait = time.Millisecond
+	env := map[string]string{"TF_BACKEND": "azurerm", "TFSTATE_RESOURCE_GROUP": "g", "TFSTATE_STORAGE_ACCOUNT": "s",
+		"TFSTATE_CONTAINER": "c", "TF_VAR_resource_group_name": "rg", "TF_VAR_dns_zone_name": "z"}
+	busy := `Status: "ResourceGroupDeletionBlocked" ... Virtual Machine Scale Set updates are not allowed while there is a Rolling Upgrade in progress.`
+	for _, tc := range []struct {
+		name         string
+		busy         int
+		stderr       string
+		wantErr      bool
+		wantDestroys int
+	}{
+		{"maintenance, then gone", 2, busy, false, 3},
+		{"maintenance throughout", 99, busy, true, infraDestroyRetries + 1},
+		{"other error", 99, "Error: AuthorizationFailed", true, 1},
+		{"other deletion blocker", 99, `Status: "ResourceGroupDeletionBlocked" ... resource lock`, true, 1},
+	} {
+		r, _, _ := testRunner(t, env)
+		b := &busyExec{busy: tc.busy, stderr: tc.stderr}
+		r.Exec = b
+		err := r.Platform(context.Background(), "infra", Destroy)
+		if (err != nil) != tc.wantErr || b.destroys != tc.wantDestroys {
+			t.Fatalf("%s: err=%v destroys=%d, want err=%t destroys=%d", tc.name, err, b.destroys, tc.wantErr, tc.wantDestroys)
 		}
 	}
 }

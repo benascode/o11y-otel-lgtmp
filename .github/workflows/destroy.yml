@@ -184,7 +184,9 @@ jobs:
     needs: [setup, observability-stack]
     if: ${{ !cancelled() && !failure() && needs.setup.outputs.infra == 'true' }}
     runs-on: *runner
-    timeout-minutes: 60
+    # Up to 3 retries 10 minutes apart while Azure maintains the node pool
+    # (o11yctl platform infra destroy).
+    timeout-minutes: 120
     environment: *environment
     permissions: *permissions
     container: *terraform-container
