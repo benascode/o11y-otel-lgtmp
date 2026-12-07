@@ -73,12 +73,17 @@ func New(root string, out, errOut io.Writer) *Runner {
 
 // run executes c with output to the runner's streams.
 func (r *Runner) run(ctx context.Context, c Cmd) error {
+	return r.runTo(ctx, c, r.ErrOut)
+}
+
+// runTo is run with the command's stderr going to stderr.
+func (r *Runner) runTo(ctx context.Context, c Cmd, stderr io.Writer) error {
 	c.Env = append(append([]string{}, r.Env...), c.Env...)
 	out := r.Out
 	if c.Quiet {
 		out = io.Discard
 	}
-	return r.Exec.Run(ctx, c, out, r.ErrOut)
+	return r.Exec.Run(ctx, c, out, stderr)
 }
 
 // output executes c and returns its trimmed stdout.
