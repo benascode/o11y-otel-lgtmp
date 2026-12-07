@@ -42,6 +42,13 @@ resource "kubernetes_namespace_v1" "filestorage_demo" {
   metadata {
     name = "filestorage-demo"
   }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
+  }
 }
 
 resource "kubernetes_secret_v1" "filestorage_credentials" {

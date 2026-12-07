@@ -28,11 +28,25 @@ resource "kubernetes_namespace_v1" "observability" {
       "linkerd.io/inject" = "enabled"
     }
   }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
+  }
 }
 
 resource "kubernetes_namespace_v1" "otel_operator" {
   metadata {
     name = "opentelemetry-operator-system"
+  }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
   }
 }
 
@@ -1173,6 +1187,13 @@ resource "kubernetes_network_policy_v1" "observability_backends" {
 resource "kubernetes_namespace_v1" "envoy_gateway" {
   metadata {
     name = "envoy-gateway-system"
+  }
+
+  # Deleting a namespace waits for every object inside (StatefulSets,
+  # PVCs); the provider's default 5 minutes was too short for
+  # observability and failed a destroy run.
+  timeouts {
+    delete = "15m"
   }
 }
 
