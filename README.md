@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/benschwarz1982/o11y-otel-lgtmp/actions/workflows/ci.yml"><img src="https://github.com/benschwarz1982/o11y-otel-lgtmp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/benascode/o11y-otel-lgtmp/actions/workflows/ci.yml"><img src="https://github.com/benascode/o11y-otel-lgtmp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/OpenTelemetry-Collector-blue.svg" alt="OpenTelemetry">
-  <img src="https://img.shields.io/badge/Terraform-1.17-purple.svg" alt="Terraform 1.17">
-  <img src="https://img.shields.io/badge/Azure-AKS-0078D4.svg" alt="Azure AKS">
+  <img src="https://img.shields.io/badge/OpenTelemetry-Collector-425CC7?logo=opentelemetry&logoColor=white" alt="OpenTelemetry">
+  <img src="https://img.shields.io/badge/Terraform-1.17-844FBA?logo=terraform&logoColor=white" alt="Terraform 1.17">
+  <img src="https://img.shields.io/badge/Azure-AKS-0078D4?logo=kubernetes&logoColor=white" alt="Azure AKS">
 </p>
 
 # o11y-otel-lgtmp
