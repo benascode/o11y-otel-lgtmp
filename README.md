@@ -4,10 +4,26 @@
 
 <p align="center">
   <a href="https://github.com/benascode/o11y-otel-lgtmp/actions/workflows/ci.yml"><img src="https://github.com/benascode/o11y-otel-lgtmp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/OpenTelemetry-Collector-425CC7?logo=opentelemetry&logoColor=white" alt="OpenTelemetry">
-  <img src="https://img.shields.io/badge/Terraform-1.17-844FBA?logo=terraform&logoColor=white" alt="Terraform 1.17">
-  <img src="https://img.shields.io/badge/Azure-AKS-0078D4?logo=kubernetes&logoColor=white" alt="Azure AKS">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="https://github.com/benascode/o11y-otel-lgtmp/releases/latest"><img src="https://img.shields.io/github/v/release/benascode/o11y-otel-lgtmp?sort=semver" alt="Latest release"></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/go-1.27.4-00ADD8?logo=go&logoColor=white" alt="Go 1.27.4"></a>
+  <a href="https://developer.hashicorp.com/terraform"><img src="https://img.shields.io/badge/terraform-1.17.3-844FBA?logo=terraform&logoColor=white" alt="Terraform 1.17.3"></a>
+  <a href="https://docs.ansible.com/ansible-core/"><img src="https://img.shields.io/badge/ansible-fleets-1A1A1A?logo=ansible&logoColor=white" alt="Ansible"></a>
+</p>
+
+<p align="center">
+  <a href="https://azure.microsoft.com/en-us/products/kubernetes-service"><img src="https://img.shields.io/badge/azure-AKS-0078D4?logo=kubernetes&logoColor=white" alt="Azure Kubernetes Service"></a>
+  <a href="https://opentelemetry.io/"><img src="https://img.shields.io/badge/opentelemetry-collector-425CC7?logo=opentelemetry&logoColor=white" alt="OpenTelemetry Collector"></a>
+  <a href="https://grafana.com/oss/grafana/"><img src="https://img.shields.io/badge/grafana-OSS-F46800?logo=grafana&logoColor=white" alt="Grafana OSS"></a>
+  <a href="https://grafana.com/oss/loki/"><img src="https://img.shields.io/badge/loki-logs-F46800?logo=grafana&logoColor=white" alt="Loki logs"></a>
+  <a href="https://grafana.com/oss/tempo/"><img src="https://img.shields.io/badge/tempo-traces-F46800?logo=grafana&logoColor=white" alt="Tempo traces"></a>
+  <a href="https://grafana.com/oss/mimir/"><img src="https://img.shields.io/badge/mimir-metrics-F46800?logo=grafana&logoColor=white" alt="Mimir metrics"></a>
+  <a href="https://grafana.com/oss/pyroscope/"><img src="https://img.shields.io/badge/pyroscope-profiles-F46800?logo=grafana&logoColor=white" alt="Pyroscope profiles"></a>
+  <a href="https://gateway.envoyproxy.io/"><img src="https://img.shields.io/badge/envoy%20gateway-Gateway%20API-AC6199?logo=envoyproxy&logoColor=white" alt="Envoy Gateway"></a>
+  <a href="https://linkerd.io/"><img src="https://img.shields.io/badge/linkerd-mTLS-2BEDA7?logo=linkerd&logoColor=black" alt="Linkerd"></a>
+  <a href="https://cert-manager.io/"><img src="https://img.shields.io/badge/cert--manager-TLS-326CE5?logo=kubernetes&logoColor=white" alt="cert-manager"></a>
+  <a href="https://github.com/features/actions"><img src="https://img.shields.io/badge/github%20actions-CI%2FCD-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
+  <a href="https://docs.gitlab.com/ci/"><img src="https://img.shields.io/badge/gitlab%20ci-fallback-FC6D26?logo=gitlab&logoColor=white" alt="GitLab CI"></a>
 </p>
 
 # o11y-otel-lgtmp
